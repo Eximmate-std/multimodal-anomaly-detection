@@ -86,11 +86,12 @@ def test_event_features_are_chronological_and_capture_novelty(
                 SELECT * FROM (
                     VALUES
                     (TIMESTAMP '2020-01-01 00:00:00', 'device', '1', 'u1', 'pc1',
-                     'Connect', NULL, NULL, NULL, NULL, NULL),
+                     'Connect', NULL, NULL, NULL, NULL, NULL, NULL, NULL),
                     (TIMESTAMP '2020-01-01 00:01:00', 'file', '2', 'u1', 'pc1',
-                     'Open', NULL, 'report.pdf', NULL, NULL, NULL),
+                     'Open', NULL, 'report.pdf', NULL, NULL, NULL, NULL, NULL),
                     (TIMESTAMP '2020-01-01 00:02:00', 'http', '3', 'u1', 'pc1',
-                     NULL, 'https://example.test/path', NULL, NULL, NULL, NULL),
+                     NULL, 'https://example.test/path', NULL, NULL, NULL, NULL,
+                     NULL, NULL),
                     (TIMESTAMP '2020-01-01 00:03:00', 'http', '4', 'u1', 'pc1',
                      NULL, 'https://example.test/other', NULL, NULL, NULL, NULL,
                      NULL, NULL),
