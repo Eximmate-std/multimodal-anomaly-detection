@@ -138,70 +138,72 @@ def run(args: argparse.Namespace) -> Path:
             y_validation = matrices.y["validation"]
             y_test = matrices.y["test"]
 
-            for model_name in args.models:
-                record: dict[str, Any] = {
-                    "target": target,
-                    "feature_set": feature_set,
-                    "model": model_name,
-                    "seed": args.seed,
-                }
-                try:
-                    result = _run_one(
-                        model_name=model_name,
-                        X_train=X["train"],
-                        X_validation=X["validation"],
-                        X_test=X["test"],
-                        y_validation=y_validation,
-                        y_test=y_test,
-                        seed=args.seed,
-                        alert_rate=args.alert_rate,
-                        lof_max_train_rows=args.lof_max_train_rows,
-                        svm_max_train_rows=args.svm_max_train_rows,
-                        elliptic_max_train_rows=args.elliptic_max_train_rows,
-                    )
-                    record.update(result)
-                    rows.append(
-                        {
-                            "target": target,
-                            "feature_set": feature_set,
-                            "model": model_name,
-                            "seed": args.seed,
-                            "status": "ok",
-                            "fit_seconds": result["fit_seconds"],
-                            "n_train_fit": result["n_train_fit"],
-                            "n_features": result["n_features"],
-                            "validation_ap": result["validation"]["average_precision"],
-                            "test_ap": result["test"]["average_precision"],
-                            "test_roc_auc": result["test"]["roc_auc"],
-                            "test_precision_at_validation_threshold": result["test"].get(
-                                "threshold_precision", float("nan")
-                            ),
-                            "test_recall_at_validation_threshold": result["test"].get(
-                                "threshold_recall", float("nan")
-                            ),
-                            "test_alert_fraction": result["test"].get(
-                                "alert_fraction", float("nan")
-                            ),
-                            "test_top_k_precision": result["test"]["top_k_precision"],
-                            "test_top_k_recall": result["test"]["top_k_recall"],
-                            "test_n_positive": result["test"]["n_positive"],
-                            "test_prevalence": result["test"]["prevalence"],
-                        }
-                    )
-                except Exception as exc:  # retain failures in the experiment ledger
-                    record.update({"status": "failed", "error": repr(exc)})
-                    rows.append(
-                        {
-                            "target": target,
-                            "feature_set": feature_set,
-                            "model": model_name,
-                            "seed": args.seed,
-                            "status": "failed",
-                            "error": repr(exc),
-                        }
-                    )
-                    print(f"[baselines] FAILED {record}", flush=True)
-                run_records.append(record)
+            for seed in args.seeds:
+                for model_name in args.models:
+                    record: dict[str, Any] = {
+                        "target": target,
+                        "feature_set": feature_set,
+                        "model": model_name,
+                        "seed": seed,
+                    }
+                    try:
+                        result = _run_one(
+                            model_name=model_name,
+                            X_train=X["train"],
+                            X_validation=X["validation"],
+                            X_test=X["test"],
+                            y_validation=y_validation,
+                            y_test=y_test,
+                            seed=seed,
+                            alert_rate=args.alert_rate,
+                            lof_max_train_rows=args.lof_max_train_rows,
+                            svm_max_train_rows=args.svm_max_train_rows,
+                            elliptic_max_train_rows=args.elliptic_max_train_rows,
+                        )
+                        record.update(result)
+                        rows.append(
+                            {
+                                "target": target,
+                                "feature_set": feature_set,
+                                "model": model_name,
+                                "seed": seed,
+                                "status": "ok",
+                                "fit_seconds": result["fit_seconds"],
+                                "n_train_fit": result["n_train_fit"],
+                                "n_features": result["n_features"],
+                                "validation_ap": result["validation"]["average_precision"],
+                                "test_ap": result["test"]["average_precision"],
+                                "test_roc_auc": result["test"]["roc_auc"],
+                                "test_precision_at_validation_threshold": result["test"].get(
+                                    "threshold_precision", float("nan")
+                                ),
+                                "test_recall_at_validation_threshold": result["test"].get(
+                                    "threshold_recall", float("nan")
+                                ),
+                                "test_alert_fraction": result["test"].get(
+                                    "alert_fraction", float("nan")
+                                ),
+                                "test_top_k_precision": result["test"]["top_k_precision"],
+                                "test_top_k_recall": result["test"]["top_k_recall"],
+                                "test_n_positive": result["test"]["n_positive"],
+                                "test_prevalence": result["test"]["prevalence"],
+                            }
+                        )
+                    except Exception as exc:  # retain failures in the experiment ledger
+                        record.update({"status": "failed", "error": repr(exc)})
+                        rows.append(
+                            {
+                                "target": target,
+                                "feature_set": feature_set,
+                                "model": model_name,
+                                "seed": seed,
+                                "status": "failed",
+                                "error": repr(exc),
+                            }
+                        )
+                        print(f"[baselines] FAILED {record}", flush=True)
+                    run_records.append(record)
+    
 
     timestamp = datetime.now(UTC).isoformat()
     summary_path = output_dir / "classical_baselines_summary.csv"
@@ -223,7 +225,7 @@ def run(args: argparse.Namespace) -> Path:
         "targets": args.targets,
         "feature_sets": args.feature_sets,
         "models": args.models,
-        "seed": args.seed,
+        "seeds": args.seeds,
         "alert_rate": args.alert_rate,
         "include_ldap": False,
         "training_policy": (
@@ -269,11 +271,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--models", nargs="+", choices=MODEL_NAMES, default=list(MODEL_NAMES)
     )
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seeds", nargs="+", type=int, default=[42])
     parser.add_argument("--alert-rate", type=float, default=0.005)
     parser.add_argument("--lof-max-train-rows", type=int, default=5_000)
     parser.add_argument("--svm-max-train-rows", type=int, default=5_000)
-    parser.add_argument("--elliptic-max-train-rows", type=int, default=20_000)
+    parser.add_argument("--elliptic-max-train-rows", type=int, default=5_000)
     return parser.parse_args()
 
 
