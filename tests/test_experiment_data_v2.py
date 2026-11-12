@@ -20,16 +20,27 @@ def _write_stage2_dataset(root: Path) -> None:
         "version": "model_ready_v2_stage2",
         "feature_columns_by_window": {
             window: [
-                "total_events", "logon_events", "history_logon_events_mean_30",
-                "device_events", "history_device_events_mean_30",
-                "http_unique_hosts", "email_unique_recipients", "file_unique_names",
-                "cross_modal_transitions", "history_total_events_mean_30"
+                "total_events",
+                "logon_events",
+                "history_logon_events_mean_30",
+                "device_events",
+                "history_device_events_mean_30",
+                "http_unique_hosts",
+                "email_unique_recipients",
+                "file_unique_names",
+                "cross_modal_transitions",
+                "history_total_events_mean_30",
             ]
             for window in WINDOWS
         },
         "forbidden_as_model_inputs": [
-            "window_id", "user_id", "window_start", "window_end", "split",
-            "observable_label", "incident_overlap"
+            "window_id",
+            "user_id",
+            "window_start",
+            "window_end",
+            "split",
+            "observable_label",
+            "incident_overlap",
         ],
     }
     (root / "features" / "feature_columns.json").write_text(
@@ -70,8 +81,11 @@ def test_stage2_loader_joins_labels_and_excludes_metadata(
 ) -> None:
     _write_stage2_dataset(tmp_path)
     data = load_experiment_splits(
-        tmp_path, target="observable_label", feature_set="multimodal_no_ldap",
-        include_ldap=False, window=window
+        tmp_path,
+        target="observable_label",
+        feature_set="multimodal_no_ldap",
+        include_ldap=False,
+        window=window,
     )
     assert data.window_name == window
     assert data.X["train"].shape == (1, 10)
@@ -98,10 +112,12 @@ def test_stage2_modality_sets_include_modality_history(tmp_path: Path) -> None:
     device = load_experiment_splits(tmp_path, feature_set="device", window="1d")
     shared = load_experiment_splits(tmp_path, feature_set="shared", window="1d")
     assert list(logon.X["train"].columns) == [
-        "logon_events", "history_logon_events_mean_30"
+        "logon_events",
+        "history_logon_events_mean_30",
     ]
     assert list(device.X["train"].columns) == [
-        "device_events", "history_device_events_mean_30"
+        "device_events",
+        "history_device_events_mean_30",
     ]
     assert "cross_modal_transitions" in shared.X["train"]
     assert "history_total_events_mean_30" in shared.X["train"]

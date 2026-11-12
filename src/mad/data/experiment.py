@@ -138,9 +138,7 @@ def _select_features(
 def _stage2_feature_owner(name: str) -> str | None:
     """Return the modality owning a Stage 2 feature, or None for shared features."""
     for modality in MODALITIES:
-        if name.startswith(f"{modality}_") or name.startswith(
-            f"history_{modality}_"
-        ):
+        if name.startswith(f"{modality}_") or name.startswith(f"history_{modality}_"):
             return modality
     return None
 
@@ -169,8 +167,7 @@ def _select_stage2_features(
         raise ValueError(f"Unsupported feature_set: {feature_set}")
     forbidden_metadata = set(metadata.get("forbidden_as_model_inputs", []))
     forbidden = sorted(
-        (set(selected) & FORBIDDEN_FEATURES)
-        | (set(selected) & forbidden_metadata)
+        (set(selected) & FORBIDDEN_FEATURES) | (set(selected) & forbidden_metadata)
     )
     if forbidden:
         raise ValueError(f"Leakage guard rejected forbidden features: {forbidden}")

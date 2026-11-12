@@ -57,8 +57,11 @@ def _load_modality_blocks(
     labels: dict[str, np.ndarray] = {}
     for name in names:
         data = load_experiment_splits(
-            model_ready, target=target, feature_set=name, include_ldap=False,
-            window=window
+            model_ready,
+            target=target,
+            feature_set=name,
+            include_ldap=False,
+            window=window,
         )
         matrices = prepare_matrices(data)
         for split in ("train", "validation", "test"):
