@@ -1,7 +1,7 @@
 from pathlib import Path
 
-import duckdb
 import pandas as pd
+import duckdb
 
 from scripts.validate_cert_observables import run_validation
 
