@@ -18,6 +18,8 @@ def test_feature_whitelist_contains_behavioral_and_fusion_features() -> None:
     assert "file_new_extension_events" in names
     assert "device_to_file_transitions" in names
     assert "history_total_events_zscore" in names
+    assert "email_attachments_sum" in names
+    assert "device_connect_events" in names
     assert len(names) == len(set(names))
 
 
