@@ -8,7 +8,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from scipy.stats import mannwhitneyu
-from sklearn.metrics import average_precision_score, roc_auc_score
 
 from mad.data import load_experiment_splits, prepare_matrices
 from mad.evaluation.classification import evaluate_ranking
@@ -63,7 +62,9 @@ def _scenario_values(value: Any) -> list[str]:
     return [part.strip() for part in str(value).split(",") if part.strip()]
 
 
-def analyze_label_composition(frame: pd.DataFrame, target: str) -> dict[str, pd.DataFrame]:
+def analyze_label_composition(
+    frame: pd.DataFrame, target: str
+) -> dict[str, pd.DataFrame]:
     if target not in frame:
         raise ValueError(f"Target column is absent: {target}")
     labels = pd.to_numeric(frame[target], errors="coerce").fillna(0).astype(bool)
@@ -79,7 +80,6 @@ def analyze_label_composition(frame: pd.DataFrame, target: str) -> dict[str, pd.
         neg_present = int(negative_presence[modality].sum())
         pos_absent = len(positive) - pos_present
         neg_absent = len(negative) - neg_present
-        table = np.array([[pos_present, pos_absent], [neg_present, neg_absent]])
         try:
             odds_ratio = float(
                 (pos_present * neg_absent) / (pos_absent * neg_present)
@@ -173,7 +173,9 @@ def _distribution_row(
         return {"target": target, "feature": feature, "n_positive": len(positive)}
     q = np.quantile(unlabelled, [0.25, 0.5, 0.75, 0.9, 0.95, 0.99])
     positive_q = np.quantile(positive, [0.25, 0.5, 0.75, 0.9, 0.95, 0.99])
-    u_stat = float(mannwhitneyu(positive, unlabelled, alternative="two-sided").statistic)
+    u_stat = float(
+        mannwhitneyu(positive, unlabelled, alternative="two-sided").statistic
+    )
     rank_biserial = 2.0 * u_stat / (len(positive) * len(unlabelled)) - 1.0
     unlabelled_iqr = float(q[2] - q[0])
     return {
@@ -527,11 +529,16 @@ def run(args: argparse.Namespace) -> Path:
         "targets": {},
         "early_fusion_geometry": {},
         "interpretation_warnings": [
-            "A zero observable_label means no matched detailed observable event was found; it does not prove benign activity.",
-            "incident_label is a coarse user-day overlap label, not an event-level maliciousness assertion.",
-            "The descriptive summaries use all prepared rows and are not fitted predictive models.",
-            "Univariate empirical-CDF scores are diagnostic screens, not substitutes for retrained multivariate detector ablations.",
-            "Early-fusion geometry is estimated from train only; validation and test are not used to fit transformations or geometry summaries.",
+            "A zero observable_label means no matched detailed observable event was found; "
+            "it does not prove benign activity.",
+            "incident_label is a coarse user-day overlap label, not an event-level "
+            "maliciousness assertion.",
+            "The descriptive summaries use all prepared rows and are not fitted "
+            "predictive models.",
+            "Univariate empirical-CDF scores are diagnostic screens, not substitutes "
+            "for retrained multivariate detector ablations.",
+            "Early-fusion geometry is estimated from train only; validation and test "
+            "are not used to fit transformations or geometry summaries.",
         ],
     }
 
@@ -570,7 +577,9 @@ def run(args: argparse.Namespace) -> Path:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Diagnose modality composition, features, and early-fusion geometry."
+        description=(
+            "Diagnose modality composition, features, and early-fusion geometry."
+        )
     )
     parser.add_argument(
         "--model-ready-dir",
