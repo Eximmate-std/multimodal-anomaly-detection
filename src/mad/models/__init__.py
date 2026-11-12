@@ -7,8 +7,10 @@ from mad.models.classical import (
     deterministic_subsample,
     make_detector,
 )
+from mad.models.mkmad import MKMADInspiredDetector
 
 __all__ = [
+    "MKMADInspiredDetector",
     "DetectorSpec",
     "ModelName",
     "anomaly_scores",
