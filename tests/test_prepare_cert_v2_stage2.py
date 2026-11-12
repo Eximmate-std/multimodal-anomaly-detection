@@ -92,9 +92,12 @@ def test_event_features_are_chronological_and_capture_novelty(
                     (TIMESTAMP '2020-01-01 00:02:00', 'http', '3', 'u1', 'pc1',
                      NULL, 'https://example.test/path', NULL, NULL, NULL, NULL),
                     (TIMESTAMP '2020-01-01 00:03:00', 'http', '4', 'u1', 'pc1',
-                     NULL, 'https://example.test/other', NULL, NULL, NULL, NULL)
+                     NULL, 'https://example.test/other', NULL, NULL, NULL, NULL,
+                     NULL, NULL),
+                    (TIMESTAMP '2020-01-01 00:04:00', 'email', '5', 'u1', 'pc1',
+                     NULL, NULL, NULL, 'alice@example.test', NULL, NULL, 100, 2)
                 ) AS t(timestamp, source, event_id, event_user, pc, activity,
-                       url, filename, "to", cc, bcc)
+                       url, filename, "to", cc, bcc, size, attachments)
             ) TO '{parquet_sql_path}' (FORMAT PARQUET)
             """
         )
@@ -104,7 +107,7 @@ def test_event_features_are_chronological_and_capture_novelty(
     con = duckdb.connect(":memory:")
     try:
         count = build_event_features(con, tmp_path)
-        assert count == 4
+        assert count == 5
         rows = con.execute(
             """
             SELECT source, is_new_pc, is_new_activity, is_new_host,
@@ -122,5 +125,16 @@ def test_event_features_are_chronological_and_capture_novelty(
         assert rows[2][6] == 1
         assert rows[2][7] == 1
         assert rows[3][3] == 0
+
+        con.execute(aggregate_window_sql("1h", "1 hour"))
+        aggregate = con.execute(
+            """
+            SELECT http_unique_hosts, http_unique_urls, email_mean_size,
+                   email_max_size, email_total_size, email_attachments_sum,
+                   file_unique_names, logon_login_events, device_connect_events
+            FROM aggregate_1h
+            """
+        ).fetchone()
+        assert aggregate == (1, 2, 100.0, 100.0, 100.0, 2.0, 1, 0, 1)
     finally:
         con.close()
