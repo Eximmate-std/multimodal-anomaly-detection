@@ -89,11 +89,18 @@ Stage 2 использует уже созданный Parquet событий и
 
 ## Классические baseline-эксперименты CERT
 
-После подготовки `data/processed/cert_r4.2/model_ready` запустите первые
-unsupervised-модели:
+После подготовки `data/processed/cert_r4.2/model_ready_v2_stage2` запустите
+unsupervised-модели на Stage 2:
 
 ```powershell
-uv run python scripts/run_classical_baselines.py
+uv run python scripts/run_classical_baselines.py --windows 1d --seeds 17 42 2025
+```
+
+Для всех временных масштабов используйте `--windows 1h 4h 1d`.
+Для MKMAD-inspired fusion:
+
+```powershell
+uv run python scripts/run_mkmad_inspired.py --windows 1d --seeds 17 42 2025
 ```
 
 Скрипт сравнивает Isolation Forest, LOF, One-Class SVM и Elliptic Envelope
@@ -103,7 +110,7 @@ uv run python scripts/run_classical_baselines.py
 `results/cert_r4.2/classical_baselines/`.
 
 Подробности алгоритмов, ограничений вычислительной сложности и метрик:
-[docs/CLASSICAL_BASELINES.md](docs/CLASSICAL_BASELINES.md).
+[docs/CERT_V2_EXPERIMENTS.md](docs/CERT_V2_EXPERIMENTS.md).
 
 ## Структура проекта
 

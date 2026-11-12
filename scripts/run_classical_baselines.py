@@ -1,4 +1,4 @@
-"""Run reproducible classical unsupervised baselines on prepared CERT user-days."""
+"""Run reproducible classical unsupervised baselines on prepared CERT windows."""
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ MODEL_NAMES: tuple[ModelName, ...] = (
     "one_class_svm",
     "elliptic_envelope",
 )
+WINDOW_NAMES = ("1h", "4h", "1d")
 DEFAULT_FEATURE_SETS = (
     "multimodal_no_ldap",
     "shared",
@@ -130,104 +131,109 @@ def run(args: argparse.Namespace) -> Path:
     rows: list[dict[str, Any]] = []
     run_records: list[dict[str, Any]] = []
 
-    for target in args.targets:
-        for feature_set in args.feature_sets:
-            print(f"[baselines] target={target} feature_set={feature_set}", flush=True)
-            data = load_experiment_splits(
-                model_ready,
-                target=target,
-                feature_set=feature_set,
-                include_ldap=False,
-            )
-            matrices = prepare_matrices(data)
-            X = {
-                split: _dense(matrices.X[split])
-                for split in ("train", "validation", "test")
-            }
-            y_validation = matrices.y["validation"]
-            y_test = matrices.y["test"]
+    for window in args.windows:
+        for target in args.targets:
+            for feature_set in args.feature_sets:
+                print(f"[baselines] window={window} target={target} feature_set={feature_set}", flush=True)
+                data = load_experiment_splits(
+                    model_ready,
+                    target=target,
+                    feature_set=feature_set,
+                    include_ldap=False,
+                    window=window,
+                )
+                matrices = prepare_matrices(data)
+                X = {
+                    split: _dense(matrices.X[split])
+                    for split in ("train", "validation", "test")
+                }
+                y_validation = matrices.y["validation"]
+                y_test = matrices.y["test"]
 
-            for seed in args.seeds:
-                for model_name in args.models:
-                    record: dict[str, Any] = {
-                        "target": target,
-                        "feature_set": feature_set,
-                        "model": model_name,
-                        "seed": seed,
-                    }
-                    try:
-                        result = _run_one(
-                            model_name=model_name,
-                            X_train=X["train"],
-                            X_validation=X["validation"],
-                            X_test=X["test"],
-                            y_validation=y_validation,
-                            y_test=y_test,
-                            seed=seed,
-                            alert_rate=args.alert_rate,
-                            lof_max_train_rows=args.lof_max_train_rows,
-                            svm_max_train_rows=args.svm_max_train_rows,
-                            elliptic_max_train_rows=args.elliptic_max_train_rows,
-                        )
-                        record.update(result)
-                        rows.append(
-                            {
-                                "target": target,
-                                "feature_set": feature_set,
-                                "model": model_name,
-                                "seed": seed,
-                                "status": "ok",
-                                "fit_seconds": result["fit_seconds"],
-                                "n_train_fit": result["n_train_fit"],
-                                "n_features": result["n_features"],
-                                "validation_ap": result["validation"][
-                                    "average_precision"
-                                ],
-                                "validation_alert_fraction": result["validation"].get(
-                                    "alert_fraction", float("nan")
-                                ),
-                                "validation_top_k_precision": result["validation"][
-                                    "top_k_precision"
-                                ],
-                                "validation_top_k_recall": result["validation"][
-                                    "top_k_recall"
-                                ],
-                                "test_ap": result["test"]["average_precision"],
-                                "test_roc_auc": result["test"]["roc_auc"],
-                                "test_precision_at_validation_threshold": (
-                                    result["test"].get(
-                                        "threshold_precision", float("nan")
-                                    )
-                                ),
-                                "test_recall_at_validation_threshold": (
-                                    result["test"].get("threshold_recall", float("nan"))
-                                ),
-                                "test_alert_fraction": result["test"].get(
-                                    "alert_fraction", float("nan")
-                                ),
-                                "test_top_k_precision": result["test"][
-                                    "top_k_precision"
-                                ],
-                                "test_top_k_recall": result["test"]["top_k_recall"],
-                                "test_top_k": result["test"]["top_k"],
-                                "test_n_positive": result["test"]["n_positive"],
-                                "test_prevalence": result["test"]["prevalence"],
-                            }
-                        )
-                    except Exception as exc:  # retain failures in the experiment ledger
-                        record.update({"status": "failed", "error": repr(exc)})
-                        rows.append(
-                            {
-                                "target": target,
-                                "feature_set": feature_set,
-                                "model": model_name,
-                                "seed": seed,
-                                "status": "failed",
-                                "error": repr(exc),
-                            }
-                        )
-                        print(f"[baselines] FAILED {record}", flush=True)
-                    run_records.append(record)
+                for seed in args.seeds:
+                    for model_name in args.models:
+                        record: dict[str, Any] = {
+                            "window": window,
+                            "target": target,
+                            "feature_set": feature_set,
+                            "model": model_name,
+                            "seed": seed,
+                        }
+                        try:
+                            result = _run_one(
+                                model_name=model_name,
+                                X_train=X["train"],
+                                X_validation=X["validation"],
+                                X_test=X["test"],
+                                y_validation=y_validation,
+                                y_test=y_test,
+                                seed=seed,
+                                alert_rate=args.alert_rate,
+                                lof_max_train_rows=args.lof_max_train_rows,
+                                svm_max_train_rows=args.svm_max_train_rows,
+                                elliptic_max_train_rows=args.elliptic_max_train_rows,
+                            )
+                            record.update(result)
+                            rows.append(
+                                {
+                                    "window": window,
+                                    "target": target,
+                                    "feature_set": feature_set,
+                                    "model": model_name,
+                                    "seed": seed,
+                                    "status": "ok",
+                                    "fit_seconds": result["fit_seconds"],
+                                    "n_train_fit": result["n_train_fit"],
+                                    "n_features": result["n_features"],
+                                    "validation_ap": result["validation"][
+                                        "average_precision"
+                                    ],
+                                    "validation_alert_fraction": result["validation"].get(
+                                        "alert_fraction", float("nan")
+                                    ),
+                                    "validation_top_k_precision": result["validation"][
+                                        "top_k_precision"
+                                    ],
+                                    "validation_top_k_recall": result["validation"][
+                                        "top_k_recall"
+                                    ],
+                                    "test_ap": result["test"]["average_precision"],
+                                    "test_roc_auc": result["test"]["roc_auc"],
+                                    "test_precision_at_validation_threshold": (
+                                        result["test"].get(
+                                            "threshold_precision", float("nan")
+                                        )
+                                    ),
+                                    "test_recall_at_validation_threshold": (
+                                        result["test"].get("threshold_recall", float("nan"))
+                                    ),
+                                    "test_alert_fraction": result["test"].get(
+                                        "alert_fraction", float("nan")
+                                    ),
+                                    "test_top_k_precision": result["test"][
+                                        "top_k_precision"
+                                    ],
+                                    "test_top_k_recall": result["test"]["top_k_recall"],
+                                    "test_top_k": result["test"]["top_k"],
+                                    "test_n_positive": result["test"]["n_positive"],
+                                    "test_prevalence": result["test"]["prevalence"],
+                                }
+                            )
+                        except Exception as exc:  # retain failures in the experiment ledger
+                            record.update({"status": "failed", "error": repr(exc)})
+                            rows.append(
+                                {
+                                    "window": window,
+                                    "target": target,
+                                    "feature_set": feature_set,
+                                    "model": model_name,
+                                    "seed": seed,
+                                    "status": "failed",
+                                    "error": repr(exc),
+                                }
+                            )
+                            print(f"[baselines] FAILED {record}", flush=True)
+                        run_records.append(record)
 
     timestamp = datetime.now(UTC).isoformat()
     summary_path = output_dir / "classical_baselines_summary.csv"
@@ -246,6 +252,7 @@ def run(args: argparse.Namespace) -> Path:
         "scikit_learn": sklearn.__version__,
         "data_directory": str(model_ready),
         "data_manifest": data_manifest,
+        "windows": args.windows,
         "targets": args.targets,
         "feature_sets": args.feature_sets,
         "models": args.models,
@@ -287,12 +294,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--model-ready-dir",
         type=Path,
-        default=ROOT / "data/processed/cert_r4.2/model_ready",
+        default=ROOT / "data/processed/cert_r4.2/model_ready_v2_stage2",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=ROOT / "results/cert_r4.2/classical_baselines",
+        default=ROOT / "results/cert_r4.2/classical_baselines_v2",
     )
     parser.add_argument(
         "--targets",
@@ -304,6 +311,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--models", nargs="+", choices=MODEL_NAMES, default=list(MODEL_NAMES)
     )
+    parser.add_argument("--windows", nargs="+", choices=WINDOW_NAMES, default=["1d"])
     parser.add_argument("--seeds", nargs="+", type=int, default=[42])
     parser.add_argument("--alert-rate", type=float, default=0.005)
     parser.add_argument("--lof-max-train-rows", type=int, default=5_000)
