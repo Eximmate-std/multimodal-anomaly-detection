@@ -14,7 +14,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 SplitName = Literal["train", "validation", "test"]
-TargetName = Literal["observable_label", "incident_label"]
+TargetName = Literal["observable_label", "incident_label", "incident_overlap"]
+WindowName = Literal["1h", "4h", "1d"]
 FeatureSet = Literal[
     "multimodal",
     "multimodal_no_ldap",
@@ -27,13 +28,18 @@ FeatureSet = Literal[
 ]
 
 SPLIT_NAMES: tuple[SplitName, ...] = ("train", "validation", "test")
-TARGET_NAMES: tuple[TargetName, ...] = ("observable_label", "incident_label")
+TARGET_NAMES: tuple[TargetName, ...] = (
+    "observable_label",
+    "incident_label",
+    "incident_overlap",
+)
 MODALITIES = ("logon", "device", "http", "email", "file")
 FORBIDDEN_FEATURES = {
     "user_id",
     "event_date",
     "split",
     "incident_label",
+    "incident_overlap",
     "observable_label",
     "incident_interval_events",
     "observable_events",
@@ -64,6 +70,7 @@ class ExperimentSplits:
     numeric_columns: tuple[str, ...]
     categorical_columns: tuple[str, ...]
     metadata: dict
+    window_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -128,23 +135,149 @@ def _select_features(
     return selected_numeric, selected_categorical
 
 
+def _stage2_feature_owner(name: str) -> str | None:
+    """Return the modality owning a Stage 2 feature, or None for shared features."""
+    for modality in MODALITIES:
+        if name.startswith(f"{modality}_") or name.startswith(f"history_{modality}_"):
+            return modality
+    return None
+
+
+def _select_stage2_features(
+    metadata: dict,
+    feature_set: FeatureSet,
+    *,
+    window: str,
+) -> list[str]:
+    by_window = metadata.get("feature_columns_by_window", {})
+    if window not in by_window:
+        raise ValueError(
+            f"Unknown window {window!r}; available windows: {sorted(by_window)}"
+        )
+    numeric = list(by_window[window])
+    if feature_set in ("multimodal", "multimodal_no_ldap"):
+        selected = numeric
+    elif feature_set == "shared":
+        selected = [name for name in numeric if _stage2_feature_owner(name) is None]
+    elif feature_set in MODALITIES:
+        selected = [
+            name for name in numeric if _stage2_feature_owner(name) == feature_set
+        ]
+    else:
+        raise ValueError(f"Unsupported feature_set: {feature_set}")
+    forbidden_metadata = set(metadata.get("forbidden_as_model_inputs", []))
+    forbidden = sorted(
+        (set(selected) & FORBIDDEN_FEATURES) | (set(selected) & forbidden_metadata)
+    )
+    if forbidden:
+        raise ValueError(f"Leakage guard rejected forbidden features: {forbidden}")
+    if not selected:
+        raise ValueError(
+            f"No Stage 2 features selected for feature_set={feature_set!r}"
+        )
+    return selected
+
+
+def _load_stage2_splits(
+    root: Path,
+    *,
+    target: TargetName,
+    feature_set: FeatureSet,
+    window: str,
+    metadata: dict,
+) -> ExperimentSplits:
+    selected = _select_stage2_features(metadata, feature_set, window=window)
+    # Stage 2 stores incident overlap separately under its explicit name.
+    label_column = "incident_overlap" if target == "incident_label" else target
+    if label_column not in ("observable_label", "incident_overlap"):
+        raise ValueError(f"Unsupported Stage 2 target: {target!r}")
+
+    labels_path = root / "labels" / f"window_labels_{window}.parquet"
+    if not labels_path.is_file():
+        raise FileNotFoundError(f"Missing Stage 2 labels: {labels_path}")
+    labels = pd.read_parquet(labels_path, columns=["window_id", label_column])
+    if labels["window_id"].duplicated().any():
+        raise ValueError(f"Duplicate window_id values in {labels_path}")
+    if labels[label_column].isna().any():
+        raise ValueError(f"Target {label_column} contains missing values")
+
+    X: dict[SplitName, pd.DataFrame] = {}
+    y: dict[SplitName, pd.Series] = {}
+    for split in SPLIT_NAMES:
+        path = root / "splits" / f"{window}_{split}.parquet"
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing {window}/{split} partition: {path}")
+        frame = pd.read_parquet(path, columns=["window_id", *selected])
+        if frame["window_id"].duplicated().any():
+            raise ValueError(f"Duplicate window_id values in {path}")
+        joined = frame.merge(
+            labels,
+            on="window_id",
+            how="left",
+            sort=False,
+            validate="one_to_one",
+            indicator=True,
+        )
+        if len(joined) != len(frame) or not joined["_merge"].eq("both").all():
+            missing = int(joined["_merge"].ne("both").sum())
+            raise ValueError(
+                f"{window}/{split}: {missing} feature windows have no matching label"
+            )
+        X[split] = joined.loc[:, selected].copy()
+        y[split] = joined[label_column].astype("int8").copy()
+        if not y[split].isin([0, 1]).all():
+            raise ValueError(f"{split} target {target} must be binary 0/1")
+        if X[split].columns.duplicated().any():
+            raise ValueError(f"Duplicate feature names in {split} partition")
+
+    return ExperimentSplits(
+        X=X,
+        y=y,
+        target=target,
+        feature_set=feature_set,
+        numeric_columns=tuple(selected),
+        categorical_columns=(),
+        metadata=metadata,
+        window_name=window,
+    )
+
+
 def load_experiment_splits(
     model_ready_dir: str | Path,
     *,
     target: TargetName = "observable_label",
     feature_set: FeatureSet = "multimodal",
     include_ldap: bool = True,
+    window: WindowName | None = None,
 ) -> ExperimentSplits:
-    """Load CERT splits with an explicit feature whitelist and separate target.
+    """Load legacy CERT user-days or Stage 2 windowed splits.
 
-    Labels are returned separately and are never included in X. Unlabelled rows
-    are retained: a zero label is not interpreted as verified benign activity.
+    Stage 2 features and labels are separate and joined one-to-one by window_id.
+    Legacy model_ready retains its original three-file layout.
     """
     if target not in TARGET_NAMES:
         raise ValueError(f"target must be one of {TARGET_NAMES}, got {target!r}")
 
     root = Path(model_ready_dir)
     metadata = _read_metadata(root)
+    if "feature_columns_by_window" in metadata:
+        if window is None:
+            raise ValueError("Stage 2 data require window='1h', '4h', or '1d'.")
+        return _load_stage2_splits(
+            root,
+            target=target,
+            feature_set=feature_set,
+            window=window,
+            metadata=metadata,
+        )
+
+    if window not in (None, "1d"):
+        raise ValueError(
+            "Legacy model_ready data contain user-day rows only; use window='1d'."
+        )
+    if target == "incident_overlap":
+        raise ValueError("incident_overlap is available only in Stage 2 data")
+
     numeric, categorical = _select_features(
         metadata, feature_set, include_ldap=include_ldap
     )
@@ -183,6 +316,7 @@ def load_experiment_splits(
         numeric_columns=tuple(numeric),
         categorical_columns=tuple(categorical),
         metadata=metadata,
+        window_name="1d" if window == "1d" else None,
     )
 
 

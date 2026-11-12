@@ -111,3 +111,6 @@ uv run python scripts/run_classical_baselines.py --help
 - Параметры алгоритмов на первом этапе фиксированы. Подбор по validation и
   отдельные sensitivity-анализы следует проводить следующим этапом, не используя
   test для выбора конфигурации.
+
+
+Для оконного формата Stage 2 и команд запуска см. [CERT V2 experiments](CERT_V2_EXPERIMENTS.md).

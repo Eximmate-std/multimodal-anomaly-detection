@@ -1,4 +1,4 @@
-"""Run sparse-anchor MKMAD-inspired fusion experiments on CERT user-days."""
+"""Run sparse-anchor MKMAD-inspired fusion experiments on CERT windows."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from mad.models.mkmad import MKMADInspiredDetector, TNorm
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_MODALITIES = ("logon", "device", "http", "email", "file")
+WINDOW_NAMES = ("1h", "4h", "1d")
 
 
 def _dense(matrix: object) -> np.ndarray:
@@ -45,7 +46,7 @@ def _git_revision() -> str:
 
 
 def _load_modality_blocks(
-    model_ready: Path, target: str, include_shared: bool
+    model_ready: Path, target: str, include_shared: bool, window: str
 ) -> tuple[dict[str, dict[str, np.ndarray]], dict[str, np.ndarray]]:
     names = list(BASE_MODALITIES)
     if include_shared:
@@ -56,7 +57,11 @@ def _load_modality_blocks(
     labels: dict[str, np.ndarray] = {}
     for name in names:
         data = load_experiment_splits(
-            model_ready, target=target, feature_set=name, include_ldap=False
+            model_ready,
+            target=target,
+            feature_set=name,
+            include_ldap=False,
+            window=window,
         )
         matrices = prepare_matrices(data)
         for split in ("train", "validation", "test"):
@@ -141,83 +146,95 @@ def run(args: argparse.Namespace) -> Path:
     records: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
 
-    for target in args.targets:
-        print(f"[mkmad] Loading target={target}", flush=True)
-        blocks, labels = _load_modality_blocks(model_ready, target, args.include_shared)
-        for seed in args.seeds:
-            for t_norm in args.t_norms:
-                print(
-                    f"[mkmad] target={target} t_norm={t_norm} seed={seed}",
-                    flush=True,
-                )
-                record: dict[str, Any] = {
-                    "target": target,
-                    "t_norm": t_norm,
-                    "seed": seed,
-                    "include_shared": args.include_shared,
-                }
-                try:
-                    result = _run_one(
-                        blocks=blocks,
-                        labels=labels,
-                        t_norm=t_norm,
-                        seed=seed,
-                        args=args,
+    for window in args.windows:
+        for target in args.targets:
+            print(f"[mkmad] Loading window={window} target={target}", flush=True)
+            blocks, labels = _load_modality_blocks(
+                model_ready, target, args.include_shared, window
+            )
+            for seed in args.seeds:
+                for t_norm in args.t_norms:
+                    print(
+                        f"[mkmad] target={target} t_norm={t_norm} seed={seed}",
+                        flush=True,
                     )
-                    record.update(result)
-                    rows.append(
-                        {
-                            "target": target,
-                            "t_norm": t_norm,
-                            "seed": seed,
-                            "include_shared": args.include_shared,
-                            "status": "ok",
-                            "fit_seconds": result["fit_seconds"],
-                            "validation_score_seconds": result[
-                                "validation_score_seconds"
-                            ],
-                            "test_score_seconds": result["test_score_seconds"],
-                            "n_reference": result["n_reference"],
-                            "n_anchors": result["n_anchors"],
-                            "n_neighbors": result["n_neighbors"],
-                            "validation_ap": result["validation"]["average_precision"],
-                            "validation_roc_auc": result["validation"]["roc_auc"],
-                            "validation_top_k_precision": result["validation"][
-                                "top_k_precision"
-                            ],
-                            "validation_top_k_recall": result["validation"][
-                                "top_k_recall"
-                            ],
-                            "test_ap": result["test"]["average_precision"],
-                            "test_roc_auc": result["test"]["roc_auc"],
-                            "test_precision_at_validation_threshold": result[
-                                "test"
-                            ].get("threshold_precision"),
-                            "test_recall_at_validation_threshold": result["test"].get(
-                                "threshold_recall"
-                            ),
-                            "test_alert_fraction": result["test"].get("alert_fraction"),
-                            "test_top_k_precision": result["test"]["top_k_precision"],
-                            "test_top_k_recall": result["test"]["top_k_recall"],
-                            "test_top_k": result["test"]["top_k"],
-                            "test_n_positive": result["test"]["n_positive"],
-                            "test_prevalence": result["test"]["prevalence"],
-                        }
-                    )
-                except Exception as exc:
-                    record.update({"status": "failed", "error": repr(exc)})
-                    rows.append(
-                        {
-                            "target": target,
-                            "t_norm": t_norm,
-                            "seed": seed,
-                            "include_shared": args.include_shared,
-                            "status": "failed",
-                            "error": repr(exc),
-                        }
-                    )
-                    print(f"[mkmad] FAILED {record}", flush=True)
-                records.append(record)
+                    record: dict[str, Any] = {
+                        "window": window,
+                        "target": target,
+                        "t_norm": t_norm,
+                        "seed": seed,
+                        "include_shared": args.include_shared,
+                    }
+                    try:
+                        result = _run_one(
+                            blocks=blocks,
+                            labels=labels,
+                            t_norm=t_norm,
+                            seed=seed,
+                            args=args,
+                        )
+                        record.update(result)
+                        rows.append(
+                            {
+                                "window": window,
+                                "target": target,
+                                "t_norm": t_norm,
+                                "seed": seed,
+                                "include_shared": args.include_shared,
+                                "status": "ok",
+                                "fit_seconds": result["fit_seconds"],
+                                "validation_score_seconds": result[
+                                    "validation_score_seconds"
+                                ],
+                                "test_score_seconds": result["test_score_seconds"],
+                                "n_reference": result["n_reference"],
+                                "n_anchors": result["n_anchors"],
+                                "n_neighbors": result["n_neighbors"],
+                                "validation_ap": result["validation"][
+                                    "average_precision"
+                                ],
+                                "validation_roc_auc": result["validation"]["roc_auc"],
+                                "validation_top_k_precision": result["validation"][
+                                    "top_k_precision"
+                                ],
+                                "validation_top_k_recall": result["validation"][
+                                    "top_k_recall"
+                                ],
+                                "test_ap": result["test"]["average_precision"],
+                                "test_roc_auc": result["test"]["roc_auc"],
+                                "test_precision_at_validation_threshold": result[
+                                    "test"
+                                ].get("threshold_precision"),
+                                "test_recall_at_validation_threshold": (
+                                    result["test"].get("threshold_recall")
+                                ),
+                                "test_alert_fraction": result["test"].get(
+                                    "alert_fraction"
+                                ),
+                                "test_top_k_precision": result["test"][
+                                    "top_k_precision"
+                                ],
+                                "test_top_k_recall": result["test"]["top_k_recall"],
+                                "test_top_k": result["test"]["top_k"],
+                                "test_n_positive": result["test"]["n_positive"],
+                                "test_prevalence": result["test"]["prevalence"],
+                            }
+                        )
+                    except Exception as exc:
+                        record.update({"status": "failed", "error": repr(exc)})
+                        rows.append(
+                            {
+                                "window": window,
+                                "target": target,
+                                "t_norm": t_norm,
+                                "seed": seed,
+                                "include_shared": args.include_shared,
+                                "status": "failed",
+                                "error": repr(exc),
+                            }
+                        )
+                        print(f"[mkmad] FAILED {record}", flush=True)
+                    records.append(record)
 
     summary_path = output_dir / "mkmad_inspired_summary.csv"
     pd.DataFrame(rows).to_csv(summary_path, index=False)
@@ -235,6 +252,7 @@ def run(args: argparse.Namespace) -> Path:
         "scikit_learn": sklearn.__version__,
         "data_directory": str(model_ready),
         "data_manifest": data_manifest,
+        "windows": args.windows,
         "targets": args.targets,
         "t_norms": args.t_norms,
         "seeds": args.seeds,
@@ -279,12 +297,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--model-ready-dir",
         type=Path,
-        default=ROOT / "data/processed/cert_r4.2/model_ready",
+        default=ROOT / "data/processed/cert_r4.2/model_ready_v2_stage2",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=ROOT / "results/cert_r4.2/mkmad_inspired",
+        default=ROOT / "results/cert_r4.2/mkmad_inspired_v2",
     )
     parser.add_argument(
         "--targets",
@@ -298,6 +316,7 @@ def parse_args() -> argparse.Namespace:
         choices=("minimum", "product", "lukasiewicz"),
         default=["minimum", "product", "lukasiewicz"],
     )
+    parser.add_argument("--windows", nargs="+", choices=WINDOW_NAMES, default=["1d"])
     parser.add_argument("--seeds", nargs="+", type=int, default=[42])
     parser.add_argument("--include-shared", action="store_true")
     parser.add_argument("--max-reference-rows", type=int, default=1_000)
