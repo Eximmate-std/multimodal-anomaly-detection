@@ -252,20 +252,3 @@ def prepare_matrices(
         feature_set=data.feature_set,
     )
 
-
-def known_negative_mask(
-    data: ExperimentSplits, split: SplitName
-) -> np.ndarray:
-    """Conservative mask for rows negative under both available CERT labels.
-
-    This is not a guarantee of benign activity: CERT ground truth is incomplete.
-    Use only for explicitly documented sensitivity experiments, not as an
-    unquestioned ground-truth normal class.
-    """
-    frame = pd.read_parquet(
-        Path(data.metadata.get("_model_ready_dir", ".")) / "splits" / f"{split}.parquet"
-    )
-    return (
-        frame["incident_label"].eq(0).to_numpy()
-        & frame["observable_label"].eq(0).to_numpy()
-    )
