@@ -107,6 +107,12 @@ def _run_one(
         "n_features": int(X_train.shape[1]),
         "fit_seconds": float(fit_seconds),
         "alert_rate_target": alert_rate,
+        "threshold_policy": (
+            "kth-largest validation score; all ties included with score >= cutoff"
+        ),
+        "top_k_policy": (
+            "exact ceil(n * alert_rate) per partition; stable input-order tie-break"
+        ),
         "validation": evaluate_ranking(
             y_validation, validation_scores, alert_rate=alert_rate, threshold=threshold
         ),
@@ -177,6 +183,15 @@ def run(args: argparse.Namespace) -> Path:
                                 "validation_ap": result["validation"][
                                     "average_precision"
                                 ],
+                                "validation_alert_fraction": result["validation"].get(
+                                    "alert_fraction", float("nan")
+                                ),
+                                "validation_top_k_precision": result["validation"][
+                                    "top_k_precision"
+                                ],
+                                "validation_top_k_recall": result["validation"][
+                                    "top_k_recall"
+                                ],
                                 "test_ap": result["test"]["average_precision"],
                                 "test_roc_auc": result["test"]["roc_auc"],
                                 "test_precision_at_validation_threshold": (
@@ -194,6 +209,7 @@ def run(args: argparse.Namespace) -> Path:
                                     "top_k_precision"
                                 ],
                                 "test_top_k_recall": result["test"]["top_k_recall"],
+                                "test_top_k": result["test"]["top_k"],
                                 "test_n_positive": result["test"]["n_positive"],
                                 "test_prevalence": result["test"]["prevalence"],
                             }
@@ -235,6 +251,17 @@ def run(args: argparse.Namespace) -> Path:
         "models": args.models,
         "seeds": args.seeds,
         "alert_rate": args.alert_rate,
+        "alert_budget_interpretation": {
+            "validation_threshold": (
+                "A scalar kth-largest validation score is applied unchanged "
+                "with >=; tied scores can make the realized alert fraction exceed "
+                "the nominal target."
+            ),
+            "top_k": (
+                "An exact ceil(n * alert_rate) capacity is applied independently "
+                "to each partition; ties are resolved by stable input row order."
+            ),
+        },
         "include_ldap": False,
         "training_policy": (
             "Unsupervised: y_train is never passed to fit. The train pool may "
