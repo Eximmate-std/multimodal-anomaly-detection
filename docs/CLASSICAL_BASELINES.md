@@ -87,7 +87,7 @@ uv run python scripts/run_classical_baselines.py --help
 
 ## Результаты
 
-В `results/cert.r4.2/classical_baselines/` (или в выбранном `--output-dir`)
+В `results/cert_r4.2/classical_baselines/` (или в выбранном `--output-dir`)
 сохраняются:
 
 - `classical_baselines_summary.csv` — плоская таблица для анализа и графиков;
