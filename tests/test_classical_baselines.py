@@ -46,7 +46,7 @@ def test_classical_detectors_return_higher_anomaly_scores() -> None:
     X_train = rng.normal(size=(150, 4))
     X_eval = np.vstack([rng.normal(size=(10, 4)), np.full((2, 4), 8.0)])
 
-    for name in ("isolation_forest", "lof", "one_class_svm"):
+    for name in ("isolation_forest", "lof", "one_class_svm", "elliptic_envelope"):
         spec = make_detector(
             name,
             random_state=12,
