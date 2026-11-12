@@ -258,4 +258,3 @@ def prepare_matrices(
         target=data.target,
         feature_set=data.feature_set,
     )
-
