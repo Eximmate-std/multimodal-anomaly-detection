@@ -102,9 +102,14 @@ def _scenario_breakdown(
     positives = predictions.loc[predictions["observable_label"].eq(1)]
     rows: list[dict[str, Any]] = []
     for scenario in ("1", "2", "3"):
-        mask = positives["observable_scenarios"].fillna("").astype(str).map(
-            lambda value, scenario=scenario: (
-                scenario in {part.strip() for part in value.split(",")}
+        mask = (
+            positives["observable_scenarios"]
+            .fillna("")
+            .astype(str)
+            .map(
+                lambda value, scenario=scenario: (
+                    scenario in {part.strip() for part in value.split(",")}
+                )
             )
         )
         subset = positives.loc[mask]
@@ -198,9 +203,7 @@ def run(args: argparse.Namespace) -> Path:
             for split in ("validation", "test")
         }
         metadata = {
-            split: _load_window_metadata(
-                model_ready, window, split, matrices.y[split]
-            )
+            split: _load_window_metadata(model_ready, window, split, matrices.y[split])
             for split in ("validation", "test")
         }
         feature_audit, correlation = _feature_audit(
@@ -233,9 +236,7 @@ def run(args: argparse.Namespace) -> Path:
                 fit_seconds = time.perf_counter() - started
                 val_scores = anomaly_scores(spec.estimator, X["validation"])
                 test_scores = anomaly_scores(spec.estimator, X["test"])
-                threshold = validation_threshold(
-                    val_scores, alert_rate=args.alert_rate
-                )
+                threshold = validation_threshold(val_scores, alert_rate=args.alert_rate)
 
                 for split, scores, y in (
                     ("validation", val_scores, matrices.y["validation"]),
