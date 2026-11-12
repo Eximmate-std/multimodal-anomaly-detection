@@ -265,14 +265,11 @@ def _ranking_row(
     direction: str,
     y_validation: np.ndarray,
     validation_scores: np.ndarray,
-    y_test: np.ndarray,
-    test_scores: np.ndarray,
     alert_rate: float,
 ) -> dict[str, Any]:
     validation = evaluate_ranking(
         y_validation, validation_scores, alert_rate=alert_rate
     )
-    test = evaluate_ranking(y_test, test_scores, alert_rate=alert_rate)
     return {
         "feature": feature,
         "score_direction": direction,
@@ -280,11 +277,7 @@ def _ranking_row(
         "validation_roc_auc": validation["roc_auc"],
         "validation_top_k_precision": validation["top_k_precision"],
         "validation_top_k_recall": validation["top_k_recall"],
-        "test_ap": test["average_precision"],
-        "test_roc_auc": test["roc_auc"],
-        "test_top_k_precision": test["top_k_precision"],
-        "test_top_k_recall": test["top_k_recall"],
-        "test_top_k": test["top_k"],
+        "validation_top_k": validation["top_k"],
     }
 
 
@@ -295,9 +288,7 @@ def analyze_univariate_signal(
 ) -> pd.DataFrame:
     train = splits["train"]
     validation = splits["validation"]
-    test = splits["test"]
     y_validation = validation["observable_label"].to_numpy(dtype=np.int8)
-    y_test = test["observable_label"].to_numpy(dtype=np.int8)
     rows = []
 
     candidates = list(numeric_features)
@@ -328,29 +319,20 @@ def analyze_univariate_signal(
             validation_values = pd.to_numeric(
                 validation[feature], errors="coerce"
             ).to_numpy(dtype=float)
-            test_values = pd.to_numeric(test[feature], errors="coerce").to_numpy(
-                dtype=float
-            )
             finite_train = train_values[np.isfinite(train_values)]
             if len(np.unique(finite_train)) < 2:
                 continue
             validation_scores = _empirical_cdf_scores(
                 train_values, validation_values
             )
-            test_scores = _empirical_cdf_scores(train_values, test_values)
-            score_variants = {
-                name: (validation_scores[name], test_scores[name])
-                for name in validation_scores
-            }
-        for direction, (validation_score, test_score) in score_variants.items():
+            score_variants = validation_scores
+        for direction, validation_score in score_variants.items():
             rows.append(
                 _ranking_row(
                     feature,
                     direction,
                     y_validation,
                     np.asarray(validation_score, dtype=float),
-                    y_test,
-                    np.asarray(test_score, dtype=float),
                     alert_rate,
                 )
             )
@@ -529,13 +511,18 @@ def run(args: argparse.Namespace) -> Path:
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     frame, metadata, splits = _read_inputs(model_ready_dir)
+    diagnostic_frame = pd.concat(
+        [splits["train"], splits["validation"]], ignore_index=True
+    )
     numeric_features = list(metadata.get("numeric_features", []))
 
     report: dict[str, Any] = {
         "dataset": metadata.get("dataset", "unknown"),
         "analysis_unit": metadata.get("analysis_unit", "unknown"),
         "model_ready_dir": str(model_ready_dir),
-        "n_user_days": int(len(frame)),
+        "n_user_days_total": int(len(frame)),
+        "n_train_validation_user_days": int(len(diagnostic_frame)),
+        "n_test_user_days_reserved": int(len(splits["test"])),
         "numeric_feature_count": len(numeric_features),
         "targets": {},
         "early_fusion_geometry": {},
@@ -554,15 +541,21 @@ def run(args: argparse.Namespace) -> Path:
     }
 
     for target in TARGETS:
-        composition = analyze_label_composition(frame, target)
+        composition = analyze_label_composition(diagnostic_frame, target)
         for name, table in composition.items():
             _write_csv(table, output_dir / f"{target}_{name}.csv")
         report["targets"][target] = {
-            "positive_user_days": int(frame[target].sum()),
-            "unlabelled_user_days": int((1 - frame[target]).sum()),
+            "positive_user_days_train_validation": int(
+                diagnostic_frame[target].sum()
+            ),
+            "unlabelled_user_days_train_validation": int(
+                (1 - diagnostic_frame[target]).sum()
+            ),
         }
 
-    distributions = analyze_feature_distributions(frame, numeric_features)
+    distributions = analyze_feature_distributions(
+        diagnostic_frame, numeric_features
+    )
     _write_csv(distributions, output_dir / "feature_distributions.csv")
 
     univariate = analyze_univariate_signal(splits, numeric_features, args.alert_rate)
