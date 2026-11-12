@@ -331,7 +331,7 @@ def prepare(
         total_window_rows: dict[str, int] = {}
         for window_name, interval in WINDOWS.items():
             relation = f"windows_{window_name}"
-            con.execute(
+            con.execute(  # fmt: skip
                 f"""
                 CREATE TEMP TABLE {relation} AS
                 SELECT
