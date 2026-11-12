@@ -22,6 +22,38 @@ def test_validation_threshold_and_metrics_use_expected_alert_budget() -> None:
     assert result["threshold_precision"] == 1.0
     assert result["threshold_recall"] == 1.0
     assert result["alerts"] == 5
+    assert result["top_k"] == 1
+
+
+def test_tied_cutoff_can_exceed_scalar_threshold_alert_target() -> None:
+    validation_scores = np.concatenate(
+        [np.arange(80, dtype=float), np.full(20, 80.0)]
+    )
+    threshold = validation_threshold(validation_scores, alert_rate=0.05)
+    assert threshold == 80.0
+
+    result = evaluate_ranking(
+        np.zeros(100, dtype=np.int8),
+        validation_scores,
+        alert_rate=0.05,
+        threshold=threshold,
+    )
+    assert result["alerts"] == 20
+    assert result["alert_fraction"] == 0.20
+    assert result["top_k"] == 5
+
+
+def test_top_k_tie_breaking_is_exact_and_deterministic() -> None:
+    scores = np.array([10.0, 10.0, 10.0, 10.0, 10.0, 1.0])
+    labels = np.array([1, 1, 1, 1, 1, 0], dtype=np.int8)
+
+    first = evaluate_ranking(labels, scores, alert_rate=0.5)
+    second = evaluate_ranking(labels, scores, alert_rate=0.5)
+
+    assert first["top_k"] == 3
+    assert first["top_k_precision"] == 1.0
+    assert first["top_k_recall"] == 3 / 5
+    assert first == second
 
 
 def test_metrics_handle_no_positive_labels() -> None:
