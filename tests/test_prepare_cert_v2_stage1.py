@@ -65,8 +65,6 @@ def test_window_query_is_materialized_as_named_temp_table(
             window_name,
             "SELECT 1::INTEGER AS total_events",
         )
-        assert con.execute(f"SELECT total_events FROM {window_name}").fetchone() == (
-            1,
-        )
+        assert con.execute(f"SELECT total_events FROM {window_name}").fetchone() == (1,)
     finally:
         con.close()
