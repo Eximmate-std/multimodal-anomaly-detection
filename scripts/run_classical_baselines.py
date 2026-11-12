@@ -134,7 +134,10 @@ def run(args: argparse.Namespace) -> Path:
                 include_ldap=False,
             )
             matrices = prepare_matrices(data)
-            X = {split: _dense(matrices.X[split]) for split in ("train", "validation", "test")}
+            X = {
+                split: _dense(matrices.X[split])
+                for split in ("train", "validation", "test")
+            }
             y_validation = matrices.y["validation"]
             y_test = matrices.y["test"]
 
@@ -171,7 +174,9 @@ def run(args: argparse.Namespace) -> Path:
                                 "fit_seconds": result["fit_seconds"],
                                 "n_train_fit": result["n_train_fit"],
                                 "n_features": result["n_features"],
-                                "validation_ap": result["validation"]["average_precision"],
+                                "validation_ap": result["validation"][
+                                    "average_precision"
+                                ],
                                 "test_ap": result["test"]["average_precision"],
                                 "test_roc_auc": result["test"]["roc_auc"],
                                 "test_precision_at_validation_threshold": result["test"].get(
@@ -183,7 +188,9 @@ def run(args: argparse.Namespace) -> Path:
                                 "test_alert_fraction": result["test"].get(
                                     "alert_fraction", float("nan")
                                 ),
-                                "test_top_k_precision": result["test"]["top_k_precision"],
+                                "test_top_k_precision": result["test"][
+                                    "top_k_precision"
+                                ],
                                 "test_top_k_recall": result["test"]["top_k_recall"],
                                 "test_n_positive": result["test"]["n_positive"],
                                 "test_prevalence": result["test"]["prevalence"],
