@@ -26,9 +26,7 @@ def test_validation_threshold_and_metrics_use_expected_alert_budget() -> None:
 
 
 def test_tied_cutoff_can_exceed_scalar_threshold_alert_target() -> None:
-    validation_scores = np.concatenate(
-        [np.arange(80, dtype=float), np.full(20, 80.0)]
-    )
+    validation_scores = np.concatenate([np.arange(80, dtype=float), np.full(20, 80.0)])
     threshold = validation_threshold(validation_scores, alert_rate=0.05)
     assert threshold == 80.0
 
