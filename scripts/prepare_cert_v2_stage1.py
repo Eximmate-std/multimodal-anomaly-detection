@@ -41,6 +41,13 @@ def normalize_id_sql(expression: str) -> str:
     return f"lower({unwrapped})"
 
 
+def create_temp_table_from_query(
+    con: duckdb.DuckDBPyConnection, relation: str, query: str
+) -> None:
+    """Materialize a SELECT query as a named temporary DuckDB table."""
+    con.execute(f"CREATE TEMP TABLE {relation} AS {query}")
+
+
 def list_parquet(directory: Path) -> list[Path]:
     files = sorted(directory.rglob("*.parquet"))
     if not files:
@@ -376,7 +383,7 @@ def prepare(
                 )
                 GROUP BY user_id, window_start
                 """
-            con.execute(window_sql)
+            create_temp_table_from_query(con, relation, window_sql)
             rows = con.execute(f"SELECT COUNT(*) FROM {relation}").fetchone()[0]
             total_window_rows[window_name] = rows
             feature_columns = [
