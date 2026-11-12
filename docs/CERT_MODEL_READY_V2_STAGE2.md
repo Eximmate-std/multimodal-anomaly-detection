@@ -37,7 +37,7 @@ For each of the 1-hour, 4-hour and 1-day user windows, Stage 2 produces:
    HTTP host, file extension and combined email recipient string.
 4. **Cross-modal transitions:** adjacent event transitions, including
    device-to-file, file-to-HTTP and device-to-HTTP transitions within 60
-   minutes.
+   minutes, plus an ordered device → file → HTTP three-event pattern.
 5. **Source-specific behavior:** logon/logoff and device connect/disconnect
    counts; distinct HTTP URLs; email size and attachment summaries; distinct
    file names and extensions.
@@ -60,7 +60,9 @@ flags only.
   until history exists.
 - Event burst counts use rolling timestamp ranges ending at the current event.
 - Cross-modal transitions use adjacent events ordered by timestamp, source and
-  event ID. They indicate temporal succession, not causation.
+  event ID. Transitions require strictly increasing timestamps, so events with
+  identical timestamps are not assigned an artificial order. They indicate
+  temporal succession, not causation.
 - The Stage 1 train/validation/test assignment is joined by `window_id` and is
   not recomputed.
 - Labels remain in separate Parquet files. They are not joined into the feature
