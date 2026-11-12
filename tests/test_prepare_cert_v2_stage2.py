@@ -17,6 +17,7 @@ def test_feature_whitelist_contains_behavioral_and_fusion_features() -> None:
     assert "http_new_host_events" in names
     assert "file_new_extension_events" in names
     assert "device_to_file_transitions" in names
+    assert "device_file_http_sequences" in names
     assert "history_total_events_zscore" in names
     assert "email_attachments_sum" in names
     assert "device_connect_events" in names
@@ -106,7 +107,8 @@ def test_event_features_are_chronological_and_capture_novelty(
         rows = con.execute(
             """
             SELECT source, is_new_pc, is_new_activity, is_new_host,
-                   is_new_extension, is_device_to_file, is_file_to_http
+                   is_new_extension, is_device_to_file, is_file_to_http,
+                   is_device_file_http_sequence
             FROM event_features
             ORDER BY event_ts
             """
@@ -117,6 +119,7 @@ def test_event_features_are_chronological_and_capture_novelty(
         assert rows[1][5] == 1
         assert rows[2][3] == 1
         assert rows[2][6] == 1
+        assert rows[2][7] == 1
         assert rows[3][3] == 0
     finally:
         con.close()
