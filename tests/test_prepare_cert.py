@@ -115,8 +115,7 @@ def test_prepare_cert_creates_separate_labels_and_user_day_features(
     incident_day = next(
         row
         for row in user_days
-        if row["user_id"] == "U1"
-        and row["event_date"] == datetime(2010, 1, 7).date()
+        if row["user_id"] == "U1" and row["event_date"] == datetime(2010, 1, 7).date()
     )
     assert incident_day["incident_label"] == 1
     assert incident_day["observable_label"] == 1
