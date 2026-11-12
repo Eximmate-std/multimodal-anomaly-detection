@@ -45,6 +45,31 @@ uv lock
 uv sync --all-groups
 ```
 
+## Подготовка экспериментальных выборок CERT
+
+После выполнения `scripts/prepare_cert_for_models.py` загрузка готовых разбиений выполняется через единый API:
+
+```python
+from mad.data import load_experiment_splits, prepare_matrices
+
+data = load_experiment_splits(
+    "data/processed/cert_r4.2/model_ready",
+    target="observable_label",
+    feature_set="multimodal",
+)
+matrices = prepare_matrices(data)  # preprocessing fit только на train
+
+X_train = matrices.X["train"]
+X_validation = matrices.X["validation"]
+X_test = matrices.X["test"]
+y_validation = matrices.y["validation"]
+y_test = matrices.y["test"]
+```
+
+Доступны `multimodal`, `multimodal_no_ldap`, `shared` и отдельные feature sets `logon`, `device`, `http`, `email`, `file`. Для второй задачи загрузите данные с `target="incident_label"`. Метки не входят в матрицы признаков. Для unsupervised обучения не передавайте `y_train` в `fit`; нулевая метка не означает подтверждённую нормальность.
+
+Подробные семантика разметки CERT, ограничения temporal split, правила против leakage и метрики описаны в [протоколе экспериментов](docs/EXPERIMENT_PROTOCOL.md).
+
 ## Структура проекта
 
 ```text
