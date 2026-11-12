@@ -523,12 +523,13 @@ def run(args: argparse.Namespace) -> Path:
             "observable event was found; it does not prove benign activity.",
             "incident_label is a coarse user-day overlap label, not an event-level "
             "maliciousness assertion.",
-            "The descriptive summaries use all prepared rows and are not fitted "
-            "predictive models.",
+            "Composition and distribution summaries use train plus validation only.",
+            "The test partition is reserved for final locked model comparisons.",
+            "Univariate empirical-CDF references are fitted on train and screened "
+            "on validation only.",
             "Univariate empirical-CDF scores are diagnostic screens, not substitutes "
             "for retrained multivariate detector ablations.",
-            "Early-fusion geometry is estimated from train only; validation and test "
-            "are not used to fit transformations or geometry summaries.",
+            "Early-fusion geometry is estimated from train only.",
         ],
     }
 
