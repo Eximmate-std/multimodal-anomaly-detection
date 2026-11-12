@@ -53,7 +53,6 @@ def test_chronological_cutoffs_reject_too_few_dates() -> None:
         con.close()
 
 
-
 @pytest.mark.parametrize("window_name", ["windows_1h", "windows_4h", "windows_1d"])
 def test_window_query_is_materialized_as_named_temp_table(
     window_name: str,
