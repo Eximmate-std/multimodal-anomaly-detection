@@ -28,7 +28,11 @@ FeatureSet = Literal[
 ]
 
 SPLIT_NAMES: tuple[SplitName, ...] = ("train", "validation", "test")
-TARGET_NAMES: tuple[TargetName, ...] = ("observable_label", "incident_label", "incident_overlap")
+TARGET_NAMES: tuple[TargetName, ...] = (
+    "observable_label",
+    "incident_label",
+    "incident_overlap",
+)
 MODALITIES = ("logon", "device", "http", "email", "file")
 FORBIDDEN_FEATURES = {
     "user_id",
@@ -171,7 +175,9 @@ def _select_stage2_features(
     if forbidden:
         raise ValueError(f"Leakage guard rejected forbidden features: {forbidden}")
     if not selected:
-        raise ValueError(f"No Stage 2 features selected for feature_set={feature_set!r}")
+        raise ValueError(
+            f"No Stage 2 features selected for feature_set={feature_set!r}"
+        )
     return selected
 
 

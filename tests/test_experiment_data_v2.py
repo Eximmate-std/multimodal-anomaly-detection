@@ -56,7 +56,8 @@ def _write_stage2_dataset(root: Path) -> None:
                     "history_logon_events_mean_30": [0.5], "device_events": [2.0],
                     "history_device_events_mean_30": [1.0], "http_unique_hosts": [1.0],
                     "email_unique_recipients": [1.0], "file_unique_names": [0.0],
-                    "cross_modal_transitions": [2.0], "history_total_events_mean_30": [4.0]
+                    "cross_modal_transitions": [2.0],
+                    "history_total_events_mean_30": [4.0],
                 }
             ).to_parquet(
                 root / "splits" / f"{window}_{split}.parquet", index=False

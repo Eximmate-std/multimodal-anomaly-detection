@@ -107,7 +107,7 @@ uv run python scripts/run_mkmad_inspired.py --windows 1d --seeds 17 42 2025
 на мультимодальных и отдельных модальных признаках. Для обеих задач можно
 запустить `--targets observable_label incident_label`; несколько seed задаются
 через `--seeds 17 42 2025`. Результаты и полный манифест сохраняются в
-`results/cert_r4.2/classical_baselines/`.
+`results/cert_r4.2/classical_baselines_v2/`.
 
 Подробности алгоритмов, ограничений вычислительной сложности и метрик:
 [docs/CERT_V2_EXPERIMENTS.md](docs/CERT_V2_EXPERIMENTS.md).

@@ -134,7 +134,11 @@ def run(args: argparse.Namespace) -> Path:
     for window in args.windows:
         for target in args.targets:
             for feature_set in args.feature_sets:
-                print(f"[baselines] window={window} target={target} feature_set={feature_set}", flush=True)
+                print(
+                    f"[baselines] window={window} target={target} "
+                    f"feature_set={feature_set}",
+                    flush=True,
+                )
                 data = load_experiment_splits(
                     model_ready,
                     target=target,
@@ -205,7 +209,9 @@ def run(args: argparse.Namespace) -> Path:
                                         )
                                     ),
                                     "test_recall_at_validation_threshold": (
-                                        result["test"].get("threshold_recall", float("nan"))
+                                        result["test"].get(
+                                            "threshold_recall", float("nan")
+                                        )
                                     ),
                                     "test_alert_fraction": result["test"].get(
                                         "alert_fraction", float("nan")
@@ -219,7 +225,7 @@ def run(args: argparse.Namespace) -> Path:
                                     "test_prevalence": result["test"]["prevalence"],
                                 }
                             )
-                        except Exception as exc:  # retain failures in the experiment ledger
+                        except Exception as exc:  # Keep failures in the experiment ledger.
                             record.update({"status": "failed", "error": repr(exc)})
                             rows.append(
                                 {

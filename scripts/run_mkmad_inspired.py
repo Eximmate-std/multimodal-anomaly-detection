@@ -146,7 +146,9 @@ def run(args: argparse.Namespace) -> Path:
     for window in args.windows:
         for target in args.targets:
             print(f"[mkmad] Loading window={window} target={target}", flush=True)
-            blocks, labels = _load_modality_blocks(model_ready, target, args.include_shared, window)
+            blocks, labels = _load_modality_blocks(
+                model_ready, target, args.include_shared, window
+            )
             for seed in args.seeds:
                 for t_norm in args.t_norms:
                     print(
@@ -185,7 +187,9 @@ def run(args: argparse.Namespace) -> Path:
                                 "n_reference": result["n_reference"],
                                 "n_anchors": result["n_anchors"],
                                 "n_neighbors": result["n_neighbors"],
-                                "validation_ap": result["validation"]["average_precision"],
+                                "validation_ap": result["validation"][
+                                    "average_precision"
+                                ],
                                 "validation_roc_auc": result["validation"]["roc_auc"],
                                 "validation_top_k_precision": result["validation"][
                                     "top_k_precision"
@@ -201,8 +205,12 @@ def run(args: argparse.Namespace) -> Path:
                                 "test_recall_at_validation_threshold": result["test"].get(
                                     "threshold_recall"
                                 ),
-                                "test_alert_fraction": result["test"].get("alert_fraction"),
-                                "test_top_k_precision": result["test"]["top_k_precision"],
+                                "test_alert_fraction": result["test"].get(
+                                    "alert_fraction"
+                                ),
+                                "test_top_k_precision": result["test"][
+                                    "top_k_precision"
+                                ],
                                 "test_top_k_recall": result["test"]["top_k_recall"],
                                 "test_top_k": result["test"]["top_k"],
                                 "test_n_positive": result["test"]["n_positive"],
