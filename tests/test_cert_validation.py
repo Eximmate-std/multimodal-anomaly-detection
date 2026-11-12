@@ -10,20 +10,21 @@ def _write_fixture(events_dir: Path, observable_csv: Path) -> None:
     events_dir.mkdir(parents=True)
     connection = duckdb.connect()
     try:
+        parquet_path = (events_dir / "events.parquet").as_posix()
+        escaped_path = parquet_path.replace("'", "''")
         connection.execute(
-            """
+            f"""
             COPY (
                 SELECT
                     'device' AS source,
-                    '{Q1U6-Z0VP50BW-1523RIES}' AS event_id,
+                    '{{Q1U6-Z0VP50BW-1523RIES}}' AS event_id,
                     TIMESTAMP '2010-06-10 15:18:19' AS timestamp,
                     'CSC0217' AS event_user,
                     'PC-6377' AS pc
             )
-            TO ?
+            TO '{escaped_path}'
             (FORMAT PARQUET)
-            """,
-            [str(events_dir / "events.parquet")],
+            """
         )
     finally:
         connection.close()
