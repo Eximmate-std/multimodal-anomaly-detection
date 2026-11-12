@@ -30,7 +30,8 @@ For each of the 1-hour, 4-hour and 1-day user windows, Stage 2 produces:
 
 1. **Activity foundations:** event counts by modality, active modalities,
    distinct PCs/timestamps, activity span, after-hours/weekend activity.
-2. **Intensity:** events per active hour, inter-event gap statistics, maximum
+2. **Intensity:** events per window hour (normalized by the fixed 1h/4h/24h duration),
+   inter-event gap statistics, maximum
    rolling event counts over 5, 15 and 60 minutes, and the number of events
    occurring in a dense 15-minute neighborhood (at least five events).
 3. **Novelty:** first observed PC and activity type for a user; first observed
