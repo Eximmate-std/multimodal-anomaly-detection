@@ -71,6 +71,22 @@ y_test = matrices.y["test"]
 Подробные семантика разметки CERT, ограничения temporal split, правила против leakage и метрики описаны в [протоколе экспериментов](docs/EXPERIMENT_PROTOCOL.md).
 
 
+## Подготовка CERT model-ready v2
+
+После подготовки Stage 1 запустите Stage 2 для построения поведенческих,
+novelty-, временных и межмодальных признаков:
+
+```powershell
+uv run python scripts/prepare_cert_v2_stage2.py `
+    --memory-limit 8GB `
+    --threads 4
+```
+
+Stage 2 использует уже созданный Parquet событий и каталог
+`model_ready_v2`, не перечитывает исходный 14 GB HTTP CSV и сохраняет
+результат отдельно в `model_ready_v2_stage2`. Описание признаков, разбиений
+и ограничений: [docs/CERT_MODEL_READY_V2_STAGE2.md](docs/CERT_MODEL_READY_V2_STAGE2.md).
+
 ## Классические baseline-эксперименты CERT
 
 После подготовки `data/processed/cert_r4.2/model_ready` запустите первые
