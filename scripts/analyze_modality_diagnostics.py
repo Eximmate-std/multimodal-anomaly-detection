@@ -540,8 +540,8 @@ def run(args: argparse.Namespace) -> Path:
         "targets": {},
         "early_fusion_geometry": {},
         "interpretation_warnings": [
-            "A zero observable_label means no matched detailed observable event was found; "
-            "it does not prove benign activity.",
+            "A zero observable_label means no matched detailed "
+            "observable event was found; it does not prove benign activity.",
             "incident_label is a coarse user-day overlap label, not an event-level "
             "maliciousness assertion.",
             "The descriptive summaries use all prepared rows and are not fitted "
