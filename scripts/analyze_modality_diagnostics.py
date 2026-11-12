@@ -134,7 +134,7 @@ def analyze_label_composition(
     overlap_summary = pd.DataFrame(pattern_rows)
 
     scenario_rows = []
-    if "observable_scenarios" in positive:
+    if target == "observable_label" and "observable_scenarios" in positive:
         scenario_frame = positive[["observable_scenarios"]].copy()
         scenario_frame["present"] = list(positive_presence.to_numpy())
         exploded = []
@@ -156,7 +156,17 @@ def analyze_label_composition(
                         "modality_rate": count / len(selected) if selected else np.nan,
                     }
                 )
-    scenario_summary = pd.DataFrame(scenario_rows)
+    scenario_summary = pd.DataFrame(
+        scenario_rows,
+        columns=[
+            "target",
+            "scenario",
+            "positive_user_days",
+            "modality",
+            "days_with_modality",
+            "modality_rate",
+        ],
+    )
     return {
         "modality_presence": modality_summary,
         "positive_overlap_patterns": overlap_summary,
