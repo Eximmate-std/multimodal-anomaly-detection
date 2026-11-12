@@ -1,0 +1,564 @@
+{
+  "project_root": "D:\\Magestry\\multimodal-anomaly-detection",
+  "cert_root": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2",
+  "extracted_dir": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2",
+  "answers_dir": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\ground_truth\\answers",
+  "output_dir": "D:\\Magestry\\multimodal-anomaly-detection\\reports\\cert_audit",
+  "total_elapsed_seconds": 293.7212467000354,
+  "incident_count": 70,
+  "scenario_counts": {
+    "1": 30,
+    "2": 30,
+    "3": 10
+  },
+  "detail_event_counts": {
+    "logon": 198,
+    "device": 2785,
+    "http": 3860,
+    "email": 470,
+    "file": 10
+  },
+  "detail_unique_id_counts": {
+    "logon": 198,
+    "email": 470,
+    "device": 2785,
+    "http": 3860,
+    "file": 10
+  },
+  "source_profiles": [
+    {
+      "source": "logon",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\logon.csv",
+      "rows": 854859,
+      "malformed_rows": 0,
+      "blank_id_rows": 0,
+      "blank_user_rows": 0,
+      "blank_date_rows": 0,
+      "date_parse_errors": 0,
+      "unique_users": 1000,
+      "unique_pcs": 1003,
+      "min_date": "2010-01-02 06:49:00",
+      "max_date": "2011-05-17 06:43:35",
+      "matched_observable_ids": 198,
+      "missing_observable_ids": 0,
+      "matched_detail_records": 198,
+      "missing_detail_records": 0,
+      "duplicate_matched_source_ids": 0,
+      "metadata_mismatch_records": 0,
+      "event_counts": {
+        "Logon": 470591,
+        "Logoff": 384268
+      },
+      "columns": [
+        "id",
+        "date",
+        "user",
+        "pc",
+        "activity"
+      ],
+      "schema_missing_columns": [],
+      "elapsed_seconds": 5.583417999965604
+    },
+    {
+      "source": "device",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\device.csv",
+      "rows": 405380,
+      "malformed_rows": 0,
+      "blank_id_rows": 0,
+      "blank_user_rows": 0,
+      "blank_date_rows": 0,
+      "date_parse_errors": 0,
+      "unique_users": 265,
+      "unique_pcs": 971,
+      "min_date": "2010-01-02 07:21:06",
+      "max_date": "2011-05-16 23:22:34",
+      "matched_observable_ids": 2785,
+      "missing_observable_ids": 0,
+      "matched_detail_records": 2785,
+      "missing_detail_records": 0,
+      "duplicate_matched_source_ids": 0,
+      "metadata_mismatch_records": 0,
+      "event_counts": {
+        "Connect": 203339,
+        "Disconnect": 202041
+      },
+      "columns": [
+        "id",
+        "date",
+        "user",
+        "pc",
+        "activity"
+      ],
+      "schema_missing_columns": [],
+      "elapsed_seconds": 2.294855899992399
+    },
+    {
+      "source": "http",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\http.csv",
+      "rows": 28434423,
+      "malformed_rows": 0,
+      "blank_id_rows": 0,
+      "blank_user_rows": 0,
+      "blank_date_rows": 0,
+      "date_parse_errors": 0,
+      "unique_users": 1000,
+      "unique_pcs": 1000,
+      "min_date": "2010-01-02 06:55:16",
+      "max_date": "2011-05-16 21:23:10",
+      "matched_observable_ids": 3860,
+      "missing_observable_ids": 0,
+      "matched_detail_records": 3860,
+      "missing_detail_records": 0,
+      "duplicate_matched_source_ids": 0,
+      "metadata_mismatch_records": 0,
+      "event_counts": {
+        "http": 28434423
+      },
+      "columns": [
+        "id",
+        "date",
+        "user",
+        "pc",
+        "url",
+        "content"
+      ],
+      "schema_missing_columns": [],
+      "elapsed_seconds": 256.99115760001587
+    },
+    {
+      "source": "email",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\email.csv",
+      "rows": 2629979,
+      "malformed_rows": 0,
+      "blank_id_rows": 0,
+      "blank_user_rows": 0,
+      "blank_date_rows": 0,
+      "date_parse_errors": 0,
+      "unique_users": 1000,
+      "unique_pcs": 1000,
+      "min_date": "2010-01-02 07:11:45",
+      "max_date": "2011-05-16 21:16:26",
+      "matched_observable_ids": 470,
+      "missing_observable_ids": 0,
+      "matched_detail_records": 470,
+      "missing_detail_records": 0,
+      "duplicate_matched_source_ids": 0,
+      "metadata_mismatch_records": 0,
+      "event_counts": {
+        "email": 2629979
+      },
+      "columns": [
+        "id",
+        "date",
+        "user",
+        "pc",
+        "to",
+        "cc",
+        "bcc",
+        "from",
+        "size",
+        "attachments",
+        "content"
+      ],
+      "schema_missing_columns": [],
+      "elapsed_seconds": 24.852104199992027
+    },
+    {
+      "source": "file",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\file.csv",
+      "rows": 445581,
+      "malformed_rows": 0,
+      "blank_id_rows": 0,
+      "blank_user_rows": 0,
+      "blank_date_rows": 0,
+      "date_parse_errors": 0,
+      "unique_users": 264,
+      "unique_pcs": 956,
+      "min_date": "2010-01-02 07:23:14",
+      "max_date": "2011-05-16 23:22:34",
+      "matched_observable_ids": 10,
+      "missing_observable_ids": 0,
+      "matched_detail_records": 10,
+      "missing_detail_records": 0,
+      "duplicate_matched_source_ids": 0,
+      "metadata_mismatch_records": 0,
+      "event_counts": {
+        "file": 445581
+      },
+      "columns": [
+        "id",
+        "date",
+        "user",
+        "pc",
+        "filename",
+        "content"
+      ],
+      "schema_missing_columns": [],
+      "elapsed_seconds": 3.606927099986933
+    }
+  ],
+  "auxiliary_profiles": [
+    {
+      "source": "ldap",
+      "snapshot": "2009-12",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2009-12.csv",
+      "rows": 1000,
+      "unique_users": 1000,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-01",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-01.csv",
+      "rows": 1000,
+      "unique_users": 1000,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-02",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-02.csv",
+      "rows": 989,
+      "unique_users": 989,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-03",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-03.csv",
+      "rows": 982,
+      "unique_users": 982,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-04",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-04.csv",
+      "rows": 980,
+      "unique_users": 980,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-05",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-05.csv",
+      "rows": 974,
+      "unique_users": 974,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-06",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-06.csv",
+      "rows": 968,
+      "unique_users": 968,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-07",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-07.csv",
+      "rows": 961,
+      "unique_users": 961,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-08",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-08.csv",
+      "rows": 947,
+      "unique_users": 947,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-09",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-09.csv",
+      "rows": 934,
+      "unique_users": 934,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-10",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-10.csv",
+      "rows": 918,
+      "unique_users": 918,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-11",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-11.csv",
+      "rows": 906,
+      "unique_users": 906,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2010-12",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2010-12.csv",
+      "rows": 890,
+      "unique_users": 890,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2011-01",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2011-01.csv",
+      "rows": 878,
+      "unique_users": 878,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2011-02",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2011-02.csv",
+      "rows": 868,
+      "unique_users": 868,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2011-03",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2011-03.csv",
+      "rows": 857,
+      "unique_users": 857,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2011-04",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2011-04.csv",
+      "rows": 846,
+      "unique_users": 846,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "ldap",
+      "snapshot": "2011-05",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\LDAP\\2011-05.csv",
+      "rows": 845,
+      "unique_users": 845,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "email",
+        "role",
+        "business_unit",
+        "functional_unit",
+        "department",
+        "team",
+        "supervisor"
+      ]
+    },
+    {
+      "source": "psychometric",
+      "snapshot": "",
+      "path": "D:\\Magestry\\multimodal-anomaly-detection\\data\\raw\\cert\\r4.2\\extracted\\r4.2\\psychometric.csv",
+      "rows": 1000,
+      "unique_users": 1000,
+      "malformed_rows": 0,
+      "columns": [
+        "employee_name",
+        "user_id",
+        "O",
+        "C",
+        "E",
+        "A",
+        "N"
+      ]
+    }
+  ],
+  "warning_total": 0,
+  "warning_examples_saved": 0,
+  "warning_counts": {}
+}

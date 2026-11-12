@@ -1,0 +1,1 @@
+source,event_id,matched,scenario,incident_user,detail_user,source_user,detail_pc,source_pc,detail_timestamp,source_timestamp,start_parsed,end_parsed,metadata_mismatches,incident_interval_found,outside_incident_interval
