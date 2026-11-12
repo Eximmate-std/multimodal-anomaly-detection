@@ -34,8 +34,7 @@ def test_mkmad_inspired_detector_returns_finite_scores(t_norm: str) -> None:
         "http": rng.normal(size=(48, 4)),
     }
     query = {
-        name: rng.normal(size=(11, values.shape[1]))
-        for name, values in train.items()
+        name: rng.normal(size=(11, values.shape[1])) for name, values in train.items()
     }
     detector = MKMADInspiredDetector(
         t_norm=t_norm,  # type: ignore[arg-type]
