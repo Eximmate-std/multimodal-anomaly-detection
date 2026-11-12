@@ -29,7 +29,7 @@ validated audit files. It does not re-read or re-parse the 14 GB raw HTTP CSV.
 - `labels/observable_window_event_map_*.parquet`: event-to-window-to-incident
   mapping for each window width.
 - `labels/window_labels_*.parquet`: labels and label provenance kept separate
-  from model features.
+  from model features, including an explicit `label_status` field.
 - `splits/{1h,4h,1d}_{train,validation,test}.parquet`: chronological partitions.
 - `features/feature_columns.json`: explicit feature and metadata whitelist.
 - `reports/stage1_report.json`: matching, window counts, split prevalence and
