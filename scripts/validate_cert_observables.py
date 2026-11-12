@@ -322,7 +322,9 @@ def main() -> int:
     print(f"User mismatches: {report['user_mismatches']:,}")
     print(f"PC mismatches: {report['pc_mismatches']:,}")
     print(f"Report: {(args.output_dir / 'observable_validation.json').resolve()}")
-    exceptions_path = (args.output_dir / "observable_validation_exceptions.csv").resolve()
+    exceptions_path = (
+        args.output_dir / "observable_validation_exceptions.csv"
+    ).resolve()
     print(f"Exceptions: {exceptions_path}")
     print(f"Validation passed: {report['passed']}")
     return 0 if report["passed"] else 2
