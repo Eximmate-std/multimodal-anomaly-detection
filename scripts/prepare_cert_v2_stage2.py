@@ -186,10 +186,12 @@ def build_event_features(con: duckdb.DuckDBPyConnection, events_dir: Path) -> in
                 CASE WHEN source='http' AND host IS NOT NULL AND row_number() OVER (
                     PARTITION BY user_id, host ORDER BY event_ts, event_id
                 ) = 1 THEN 1 ELSE 0 END AS is_new_host,
-                CASE WHEN source='file' AND extension IS NOT NULL AND row_number() OVER (
+                CASE WHEN source='file' AND extension IS NOT NULL
+                     AND row_number() OVER (
                     PARTITION BY user_id, extension ORDER BY event_ts, event_id
                 ) = 1 THEN 1 ELSE 0 END AS is_new_extension,
-                CASE WHEN source='email' AND recipients IS NOT NULL AND row_number() OVER (
+                CASE WHEN source='email' AND recipients IS NOT NULL
+                     AND row_number() OVER (
                     PARTITION BY user_id, recipients ORDER BY event_ts, event_id
                 ) = 1 THEN 1 ELSE 0 END AS is_new_recipient
             FROM base
@@ -394,7 +396,8 @@ def prepare(
     staging = output_dir.with_name(output_dir.name + ".building")
     if staging.exists():
         shutil.rmtree(staging)
-    for folder in ("features", "labels", "splits", "metadata", "reports", "duckdb_temp"):
+    folders = ("features", "labels", "splits", "metadata", "reports", "duckdb_temp")
+    for folder in folders:
         (staging / folder).mkdir(parents=True, exist_ok=True)
 
     con = duckdb.connect(":memory:")
@@ -461,7 +464,7 @@ def prepare(
                 )
 
             con.execute(
-                f"COPY (SELECT window_id, user_id, window_start, window_end, split, "
+                "COPY (SELECT window_id, user_id, window_start, window_end, split, "
                 + ", ".join(feature_cols)
                 + f" FROM final_{name}) TO "
                 + quote(staging / "features" / f"user_{name}.parquet")
@@ -567,26 +570,26 @@ def prepare(
                 "feature_families": [
                     "Stage 1 count and temporal foundations",
                     "per-modality counts and novelty",
-                    "first-seen user PC, activity, HTTP host, file extension and email recipient features",
+                    "first-seen user PC, activity, HTTP host, file extension and email recipient features",  # noqa: E501
                     "5/15/60-minute rolling event intensity",
-                    "adjacent cross-modal transitions with a maximum 60-minute gap for selected paths",
+                    "adjacent cross-modal transitions with a maximum 60-minute gap for selected paths",  # noqa: E501
                     "past-only rolling user baselines over 30 preceding active windows",
                     "inter-event gap statistics",
                 ],
                 "leakage_controls": [
-                    "No labels, scenario, incident IDs, LDAP or psychometric fields enter feature calculations.",
-                    "Novelty is based on first chronological appearance, never future frequency.",
-                    "Personal baselines exclude the current window and use only preceding active windows.",
+                    "No labels, scenario, incident IDs, LDAP or psychometric fields enter feature calculations.",  # noqa: E501
+                    "Novelty is based on first chronological appearance, never future frequency.",  # noqa: E501
+                    "Personal baselines exclude the current window and use only preceding active windows.",  # noqa: E501
                     "The Stage 1 chronological split membership is reused exactly.",
-                    "All label tables are copied separately and never joined into feature output.",
+                    "All label tables are copied separately and never joined into feature output.",  # noqa: E501
                 ],
                 "limitations": [
-                    "Novelty is relative to the beginning of the available CERT observation period, not necessarily the user's true lifetime history.",
-                    "Recipient novelty treats the normalized combined To/Cc/Bcc string as one observed value; it does not resolve individual addresses.",
-                    "Cross-modal transition features use adjacent events in timestamp order; they do not prove causality or malicious intent.",
-                    "Personal baselines use the previous 30 active windows, which may span different calendar durations for users with sparse activity.",
-                    "Only active user-windows are emitted; absent windows are not labelled benign.",
-                    "The current temporal split may place windows from one long incident in multiple partitions.",
+                    "Novelty is relative to the beginning of the available CERT observation period, not necessarily the user's true lifetime history.",  # noqa: E501
+                    "Recipient novelty treats the normalized combined To/Cc/Bcc string as one observed value; it does not resolve individual addresses.",  # noqa: E501
+                    "Cross-modal transition features use adjacent events in timestamp order; they do not prove causality or malicious intent.",  # noqa: E501
+                    "Personal baselines use the previous 30 active windows, which may span different calendar durations for users with sparse activity.",  # noqa: E501
+                    "Only active user-windows are emitted; absent windows are not labelled benign.",  # noqa: E501
+                    "The current temporal split may place windows from one long incident in multiple partitions.",  # noqa: E501
                 ],
             },
         )
@@ -623,7 +626,7 @@ def prepare(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Engineer past-only behavioral and multimodal CERT features (stage 2)."
+        description="Engineer past-only behavioral and multimodal CERT features (stage 2)."  # noqa: E501
     )
     parser.add_argument("--events-dir", type=Path, default=DEFAULT_EVENTS)
     parser.add_argument("--stage1-dir", type=Path, default=DEFAULT_STAGE1)
