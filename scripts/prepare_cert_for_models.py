@@ -1,8 +1,8 @@
-
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 from pathlib import Path
 from typing import Any
@@ -10,596 +10,621 @@ from typing import Any
 import duckdb
 
 
-# ============================================================
-# Configuration
-# ============================================================
-
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_EVENTS_DIR = ROOT / "data" / "processed" / "cert_r4.2" / "events"
+DEFAULT_OBSERVABLE_FILE = ROOT / "reports" / "cert_audit" / "observable_matching.csv"
+DEFAULT_INTERVALS_FILE = ROOT / "reports" / "cert_audit" / "ground_truth_intervals.csv"
+DEFAULT_OUTPUT_DIR = ROOT / "data" / "processed" / "cert_r4.2" / "model_ready"
 
-EVENTS_DIR = (
-    ROOT / "data" / "processed" / "cert_r4.2" / "events"
-)
+LDAP_CATEGORICAL_COLUMNS = [
+    "ldap_role",
+    "ldap_business_unit",
+    "ldap_functional_unit",
+    "ldap_department",
+    "ldap_team",
+    "ldap_supervisor",
+]
 
-OUTPUT_DIR = (
-    ROOT / "data" / "processed" / "cert_r4.2" / "model_ready"
-)
-
-EXPECTED_EVENTS = 32_770_222
-EXPECTED_OBSERVABLES = 7_323
-EXPECTED_INCIDENTS = 70
-EXPECTED_ALTERNATE_EVENTS = 50
-
-THREADS = 4
-
-
-# ============================================================
-# Helpers
-# ============================================================
 
 def log(message: str) -> None:
     print(f"[prepare-cert] {message}", flush=True)
 
 
 def quote_sql(value: str | Path) -> str:
-    value = str(value).replace("'", "''")
-    return "'" + value + "'"
+    return "'" + str(value).replace("'", "''") + "'"
 
 
 def quote_identifier(value: str) -> str:
-    value = value.replace('"', '""')
-    return '"' + value + '"'
+    return '"' + value.replace('"', '""') + '"'
 
 
-def write_json(path: Path, data: Any) -> None:
+def write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-
-    with path.open("w", encoding="utf-8") as file:
-        json.dump(
-            data,
-            file,
-            ensure_ascii=False,
-            indent=2,
-            default=str,
-        )
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2, default=str),
+        encoding="utf-8",
+    )
 
 
-def find_observable_file() -> Path:
-    search_root = ROOT / "data"
-
-    if not search_root.exists():
-        raise FileNotFoundError(search_root)
-
-    matches = list(search_root.rglob("observable_matching.csv"))
-
-    # The audit output is normally stored in reports/cert_audit.
-    if not matches:
-        matches = list(
-            (ROOT / "reports").rglob("observable_matching.csv")
-        )
-
-    if not matches:
-        raise FileNotFoundError(
-            "Не найден observable_matching.csv"
-        )
-
-    if len(matches) > 1:
-        paths = "\n".join(str(p) for p in matches)
-
-        raise RuntimeError(
-            "Найдено несколько observable_matching.csv:\n"
-            + paths
-            + "\nОставь один актуальный файл."
-        )
-
-    return matches[0]
-
-
-def get_parquet_files(directory: Path) -> list[Path]:
-    if not directory.exists():
-        raise FileNotFoundError(
-            f"Не найдена директория: {directory}"
-        )
-
-    files = sorted(directory.rglob("*.parquet"))
-
-    if not files:
-        raise FileNotFoundError(
-            f"В директории нет Parquet: {directory}"
-        )
-
-    return files
-
-
-def parquet_list_sql(files: list[Path]) -> str:
-    return "[" + ", ".join(
-        quote_sql(path) for path in files
-    ) + "]"
-
-
-def get_columns(
-    con: duckdb.DuckDBPyConnection,
-    query: str,
-) -> list[str]:
+def get_columns(con: duckdb.DuckDBPyConnection, relation: str) -> list[str]:
     return [
-        row[0]
-        for row in con.execute(
-            "DESCRIBE " + query
-        ).fetchall()
+        row[0] for row in con.execute(f"DESCRIBE SELECT * FROM {relation}").fetchall()
     ]
 
 
 def normalize_id_sql(expression: str) -> str:
-    """
-    Normalize an event ID:
-    - cast to VARCHAR;
-    - trim whitespace;
-    - remove one pair of surrounding braces.
-
-    chr(123) and chr(125) represent { and }.
-    This avoids Python f-string brace parsing entirely.
-    """
-
-    value = "trim(CAST(" + expression + " AS VARCHAR))"
-
-    return (
-        "CASE "
-        "WHEN starts_with(" + value + ", chr(123)) "
-        "AND ends_with(" + value + ", chr(125)) "
-        "THEN substr(" + value + ", 2, length(" + value + ") - 2) "
-        "ELSE " + value + " "
-        "END"
+    """Normalize CERT IDs: trim, remove one surrounding brace pair, lowercase."""
+    value = f"trim(CAST({expression} AS VARCHAR))"
+    unwrapped = (
+        f"CASE WHEN starts_with({value}, chr(123)) "
+        f"AND ends_with({value}, chr(125)) "
+        f"THEN substr({value}, 2, length({value}) - 2) "
+        f"ELSE {value} END"
     )
+    return f"lower({unwrapped})"
 
 
+def parquet_files(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        raise FileNotFoundError(f"Parquet input directory does not exist: {directory}")
+    files = sorted(directory.rglob("*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"No Parquet files found under: {directory}")
+    return files
 
-def save_matching_diagnostics(
+
+def parquet_list_sql(files: list[Path]) -> str:
+    return "[" + ", ".join(quote_sql(path) for path in files) + "]"
+
+
+def create_user_day_features(
     con: duckdb.DuckDBPyConnection,
-    output_path: Path,
+    features_dir: Path,
 ) -> dict[str, Any]:
+    """Aggregate corrected events into user × calendar-day feature vectors."""
+    columns = set(get_columns(con, "corrected_events"))
+    required = {"timestamp", "event_user", "source", "pc"}
+    missing = required - columns
+    if missing:
+        raise RuntimeError(
+            f"Corrected event view is missing columns: {sorted(missing)}"
+        )
 
-    log("Running memory-efficient matching diagnostics...")
+    expressions = [
+        "COUNT(*)::BIGINT AS total_events",
+        "COUNT(DISTINCT source)::BIGINT AS active_modalities",
+        "COUNT(DISTINCT pc)::BIGINT AS distinct_pcs",
+        (
+            "COUNT_IF(hour(timestamp) < 7 OR hour(timestamp) >= 19)::BIGINT "
+            "AS after_hours_events"
+        ),
+        "COUNT_IF(isodow(timestamp) IN (6, 7))::BIGINT AS weekend_events",
+        "COUNT(DISTINCT hour(timestamp))::BIGINT AS distinct_active_hours",
+        "AVG(hour(timestamp))::DOUBLE AS mean_event_hour",
+        "STDDEV_SAMP(hour(timestamp))::DOUBLE AS std_event_hour",
+        "COUNT_IF(incident_label = 1)::BIGINT AS incident_interval_events",
+        "COUNT_IF(observable_label = 1)::BIGINT AS observable_events",
+        "MAX(incident_label)::TINYINT AS incident_label",
+        "MAX(observable_label)::TINYINT AS observable_label",
+        (
+            "string_agg(DISTINCT CAST(observable_scenario AS VARCHAR), ',') "
+            "FILTER (WHERE observable_label = 1) AS observable_scenarios"
+        ),
+    ]
 
-    # --------------------------------------------------------
-    # 1. Source distributions
-    # --------------------------------------------------------
+    for source in ("logon", "device", "http", "email", "file"):
+        expressions.append(
+            f"COUNT_IF(lower(CAST(source AS VARCHAR)) = '{source}')::BIGINT "
+            f"AS {source}_events"
+        )
+        expressions.append(
+            f"COUNT_IF(lower(CAST(source AS VARCHAR)) = '{source}' "
+            "AND (hour(timestamp) < 7 OR hour(timestamp) >= 19))::BIGINT "
+            f"AS {source}_after_hours_events"
+        )
 
-    parquet_sources = con.execute(
-        """
-        SELECT
-            lower(trim(CAST(source AS VARCHAR))) AS source,
-            COUNT(*) AS rows
-        FROM events_raw
-        GROUP BY 1
-        ORDER BY 1
-        """
-    ).fetchall()
+    if "activity" in columns:
+        expressions.extend(
+            [
+                """
+                COUNT_IF(lower(CAST(source AS VARCHAR)) = 'logon'
+                    AND lower(trim(CAST(activity AS VARCHAR))) = 'logon')::BIGINT
+                    AS logon_login_count
+                """,
+                """
+                COUNT_IF(lower(CAST(source AS VARCHAR)) = 'logon'
+                    AND lower(trim(CAST(activity AS VARCHAR))) = 'logoff')::BIGINT
+                    AS logon_logoff_count
+                """,
+                """
+                COUNT_IF(lower(CAST(source AS VARCHAR)) = 'device'
+                    AND lower(trim(CAST(activity AS VARCHAR))) = 'connect')::BIGINT
+                    AS device_connect_count
+                """,
+                """
+                COUNT_IF(lower(CAST(source AS VARCHAR)) = 'device'
+                    AND lower(trim(CAST(activity AS VARCHAR))) = 'disconnect')::BIGINT
+                    AS device_disconnect_count
+                """,
+            ]
+        )
 
-    observable_sources = con.execute(
-        """
-        SELECT
-            source,
-            COUNT(*) AS rows
-        FROM observable
-        GROUP BY 1
-        ORDER BY 1
-        """
-    ).fetchall()
+    if "url" in columns:
+        expressions.extend(
+            [
+                r"""
+                COUNT(DISTINCT CASE
+                    WHEN lower(CAST(source AS VARCHAR)) = 'http'
+                    THEN regexp_extract(
+                        lower(trim(CAST(url AS VARCHAR))),
+                        '^([a-z][a-z0-9+.-]*://)?([^/:?#]+)',
+                        2
+                    )
+                END)::BIGINT AS http_unique_hosts
+                """,
+                """
+                COUNT(DISTINCT CASE
+                    WHEN lower(CAST(source AS VARCHAR)) = 'http'
+                    THEN lower(trim(CAST(url AS VARCHAR)))
+                END)::BIGINT AS http_unique_urls
+                """,
+                """
+                COUNT_IF(lower(CAST(source AS VARCHAR)) = 'http'
+                    AND lower(trim(CAST(url AS VARCHAR))) LIKE 'https://%')::BIGINT
+                    AS http_https_events
+                """,
+            ]
+        )
 
-    # --------------------------------------------------------
-    # 2. Small samples
-    # --------------------------------------------------------
+    if "size" in columns:
+        expressions.extend(
+            [
+                """
+                AVG(CASE WHEN lower(CAST(source AS VARCHAR)) = 'email'
+                    THEN try_cast(size AS DOUBLE) END)::DOUBLE AS email_mean_size
+                """,
+                """
+                MAX(CASE WHEN lower(CAST(source AS VARCHAR)) = 'email'
+                    THEN try_cast(size AS DOUBLE) END)::DOUBLE AS email_max_size
+                """,
+                """
+                SUM(CASE WHEN lower(CAST(source AS VARCHAR)) = 'email'
+                    THEN try_cast(size AS DOUBLE) END)::DOUBLE AS email_total_size
+                """,
+            ]
+        )
 
-    parquet_samples = con.execute(
-        """
-        SELECT
-            CAST(source AS VARCHAR),
-            CAST(event_id AS VARCHAR),
-            normalized_source,
-            normalized_event_id
-        FROM events_normalized
-        LIMIT 20
-        """
-    ).fetchall()
+    if "attachments" in columns:
+        expressions.append(
+            """
+            SUM(CASE WHEN lower(CAST(source AS VARCHAR)) = 'email'
+                THEN COALESCE(try_cast(attachments AS DOUBLE), 0)
+                ELSE 0 END)::DOUBLE AS email_attachments_sum
+            """
+        )
 
-    observable_samples = con.execute(
-        """
-        SELECT
-            source,
-            normalized_event_id,
-            scenario,
-            incident_user
-        FROM observable
-        LIMIT 20
-        """
-    ).fetchall()
+    if "filename" in columns:
+        expressions.extend(
+            [
+                r"""
+                COUNT(DISTINCT CASE
+                    WHEN lower(CAST(source AS VARCHAR)) = 'file'
+                    THEN regexp_extract(
+                        lower(trim(CAST(filename AS VARCHAR))),
+                        '[.]([^.]+)
+                        1
+                    )
+                END)::BIGINT AS file_unique_extensions
+                """,
+                """
+                COUNT(DISTINCT CASE
+                    WHEN lower(CAST(source AS VARCHAR)) = 'file'
+                    THEN lower(trim(CAST(filename AS VARCHAR)))
+                END)::BIGINT AS file_unique_names
+                """,
+            ]
+        )
 
-    # --------------------------------------------------------
-    # 3. Build a small lookup table from observable IDs
-    # --------------------------------------------------------
+    categorical_columns = [name for name in LDAP_CATEGORICAL_COLUMNS if name in columns]
+    for name in categorical_columns:
+        expressions.append(
+            f"arg_max({quote_identifier(name)}, timestamp) AS {quote_identifier(name)}"
+        )
 
-    log("Building small observable lookup tables...")
+    if "ldap_snapshot_date" in columns:
+        expressions.append("MAX(ldap_snapshot_date) AS ldap_snapshot_date")
 
     con.execute(
         """
-        CREATE OR REPLACE TEMP TABLE observable_keys AS
-        SELECT DISTINCT
-            source,
-            normalized_event_id
-        FROM observable
-        """
-    )
-
-    con.execute(
-        """
-        CREATE OR REPLACE TEMP TABLE observable_ids AS
-        SELECT DISTINCT
-            normalized_event_id
-        FROM observable
-        """
-    )
-
-    # --------------------------------------------------------
-    # 4. Probe source events using the small lookup tables
-    #
-    # IMPORTANT:
-    # The large event table is scanned, but never DISTINCT-ed.
-    # The hash table is built from the small observable side.
-    # --------------------------------------------------------
-
-    log("Checking composite keys (source, event_id)...")
-
-    con.execute(
-        """
-        CREATE OR REPLACE TEMP TABLE composite_probe AS
+        CREATE TEMP TABLE user_day AS
         SELECT
-            o.source,
-            o.normalized_event_id,
-            COUNT(*) AS matched_rows
-        FROM observable_keys AS o
-        INNER JOIN events_normalized AS e
-            ON e.normalized_source = o.source
-            AND e.normalized_event_id = o.normalized_event_id
+            CAST(event_user AS VARCHAR) AS user_id,
+            CAST(timestamp AS DATE) AS event_date,
+        """
+        + ",\n".join(expressions)
+        + """
+        FROM corrected_events
+        WHERE event_user IS NOT NULL
+          AND trim(CAST(event_user AS VARCHAR)) <> ''
+          AND timestamp IS NOT NULL
         GROUP BY
-            o.source,
-            o.normalized_event_id
+            CAST(event_user AS VARCHAR),
+            CAST(timestamp AS DATE)
         """
     )
 
-    composite_matches = con.execute(
-        """
-        SELECT COUNT(*)
-        FROM composite_probe
-        """
-    ).fetchone()[0]
-
-    # --------------------------------------------------------
-    # 5. Probe IDs without source
-    # --------------------------------------------------------
-
-    log("Checking event IDs without source restriction...")
-
+    features_dir.mkdir(parents=True, exist_ok=True)
     con.execute(
-        """
-        CREATE OR REPLACE TEMP TABLE id_probe AS
-        SELECT
-            o.normalized_event_id,
-            COUNT(*) AS matched_rows
-        FROM observable_ids AS o
-        INNER JOIN events_normalized AS e
-            ON e.normalized_event_id = o.normalized_event_id
-        GROUP BY o.normalized_event_id
-        """
+        "COPY user_day TO "
+        + quote_sql(features_dir / "user_day.parquet")
+        + " (FORMAT PARQUET, COMPRESSION ZSTD)"
     )
 
-    id_only_matches = con.execute(
-        """
-        SELECT COUNT(*)
-        FROM id_probe
-        """
-    ).fetchone()[0]
-
-    # --------------------------------------------------------
-    # 6. Whitespace diagnostic
-    #
-    # This is diagnostic only.
-    # No whitespace-stripped matching is used for labels.
-    # --------------------------------------------------------
-
-    log("Checking IDs after whitespace removal...")
-
-    con.execute(
-        """
-        CREATE OR REPLACE TEMP TABLE compact_observable_ids AS
-        SELECT DISTINCT
-            regexp_replace(
-                normalized_event_id,
-                '[[:space:]]',
-                '',
-                'g'
-            ) AS compact_id
-        FROM observable
-        """
-    )
-
-    con.execute(
-        """
-        CREATE OR REPLACE TEMP TABLE compact_probe AS
-        SELECT
-            o.compact_id
-        FROM compact_observable_ids AS o
-        SEMI JOIN events_normalized AS e
-            ON regexp_replace(
-                e.normalized_event_id,
-                '[[:space:]]',
-                '',
-                'g'
-            ) = o.compact_id
-        GROUP BY o.compact_id
-        """
-    )
-
-    compact_id_matches = con.execute(
-        """
-        SELECT COUNT(*)
-        FROM compact_probe
-        """
-    ).fetchone()[0]
-
-    # --------------------------------------------------------
-    # 7. Per-source statistics
-    #
-    # Join only two small tables:
-    # observable_keys and composite_probe.
-    # --------------------------------------------------------
-
-    per_source = con.execute(
-        """
-        SELECT
-            o.source,
-            COUNT(*) AS observable_ids,
-            COUNT(p.normalized_event_id) AS matched_ids,
-            COALESCE(SUM(p.matched_rows), 0) AS matched_source_rows
-        FROM observable_keys AS o
-        LEFT JOIN composite_probe AS p
-            ON p.source = o.source
-            AND p.normalized_event_id = o.normalized_event_id
-        GROUP BY o.source
-        ORDER BY o.source
-        """
-    ).fetchall()
-
-    # --------------------------------------------------------
-    # 8. Build report
-    # --------------------------------------------------------
-
-    diagnostics = {
-        "parquet_sources": [
-            {
-                "source": row[0],
-                "rows": row[1],
-            }
-            for row in parquet_sources
+    user_day_columns = get_columns(con, "user_day")
+    target_and_metadata = {
+        "user_id",
+        "event_date",
+        "incident_label",
+        "observable_label",
+        "observable_scenarios",
+        "incident_interval_events",
+        "observable_events",
+    }
+    numeric_features = [
+        name
+        for name in user_day_columns
+        if name not in target_and_metadata
+        and name not in categorical_columns
+        and name != "ldap_snapshot_date"
+    ]
+    feature_metadata = {
+        "dataset": "CERT r4.2",
+        "analysis_unit": "user × calendar day",
+        "numeric_features": numeric_features,
+        "categorical_features": categorical_columns,
+        "target_columns": [
+            "incident_label",
+            "observable_label",
+            "incident_interval_events",
+            "observable_events",
+            "observable_scenarios",
         ],
-        "observable_sources": [
-            {
-                "source": row[0],
-                "rows": row[1],
-            }
-            for row in observable_sources
+        "identifier_columns": ["user_id", "event_date"],
+        "excluded_from_model_inputs": [
+            "user_id",
+            "event_date",
+            "incident_label",
+            "observable_label",
+            "incident_interval_events",
+            "observable_events",
+            "observable_scenarios",
+            "scenario",
+            "incident_user",
+            "observable_incident_user",
+            "observable_detail_file",
+            "observable_detail_line",
+            "observable_detail_user",
+            "event_user_differs_from_incident_user",
+            "event_id",
+            "ldap_snapshot_date",
         ],
-        "parquet_samples": [
-            {
-                "source": row[0],
-                "event_id": row[1],
-                "normalized_source": row[2],
-                "normalized_event_id": row[3],
-            }
-            for row in parquet_samples
-        ],
-        "observable_samples": [
-            {
-                "source": row[0],
-                "normalized_event_id": row[1],
-                "scenario": row[2],
-                "incident_user": row[3],
-            }
-            for row in observable_samples
-        ],
-        "composite_key_matches": composite_matches,
-        "id_only_matches": id_only_matches,
-        "compact_id_matches_diagnostic_only": compact_id_matches,
-        "per_source": [
-            {
-                "source": row[0],
-                "observable_ids": row[1],
-                "matched_ids": row[2],
-                "matched_source_rows": row[3],
-            }
-            for row in per_source
+        "label_semantics": {
+            "incident_label": (
+                "1 if at least one event for this event_user occurred inside "
+                "that user's CERT incident interval; coarse context, not proof "
+                "that every event is malicious."
+            ),
+            "observable_label": (
+                "1 if at least one event in this user-day is explicitly listed "
+                "in the detailed CERT observable records."
+            ),
+        },
+        "notes": [
+            "Only user-days with at least one recorded event are included.",
+            "Unlabelled user-days are not asserted to be normal.",
+            "Observable events performed under another account are assigned to "
+            "the event_user's user-day and remain observable positives.",
+            "LDAP attributes come from the event-level backward as-of join.",
+            "Psychometric attributes are deliberately excluded from the primary "
+            "operational feature set.",
+            "Fit imputers, encoders, scalers, feature selection and thresholds "
+            "on train/validation only, never on test.",
         ],
     }
+    write_json(features_dir / "feature_columns.json", feature_metadata)
 
-    write_json(output_path, diagnostics)
-
-    # --------------------------------------------------------
-    # 9. Console output
-    # --------------------------------------------------------
-
-    log("PARQUET SOURCES:")
-
-    for row in parquet_sources:
-        log(f"  {row[0]}: {row[1]:,}")
-
-    log("OBSERVABLE SOURCES:")
-
-    for row in observable_sources:
-        log(f"  {row[0]}: {row[1]:,}")
-
-    log(f"Composite key matches: {composite_matches:,}")
-    log(f"Matches by event_id only: {id_only_matches:,}")
-
-    log(
-        "Matches after whitespace removal "
-        "(diagnostic only): "
-        f"{compact_id_matches:,}"
-    )
-
-    log("MATCHES BY SOURCE:")
-
-    for row in per_source:
-        log(
-            f"  {row[0]}: "
-            f"{row[2]:,}/{row[1]:,} IDs; "
-            f"{row[3]:,} source rows"
+    modality_columns = {
+        "logon": [
+            "logon_events",
+            "logon_after_hours_events",
+            "logon_login_count",
+            "logon_logoff_count",
+        ],
+        "device": [
+            "device_events",
+            "device_after_hours_events",
+            "device_connect_count",
+            "device_disconnect_count",
+        ],
+        "http": [
+            "http_events",
+            "http_after_hours_events",
+            "http_unique_hosts",
+            "http_unique_urls",
+            "http_https_events",
+        ],
+        "email": [
+            "email_events",
+            "email_after_hours_events",
+            "email_mean_size",
+            "email_max_size",
+            "email_total_size",
+            "email_attachments_sum",
+        ],
+        "file": [
+            "file_events",
+            "file_after_hours_events",
+            "file_unique_extensions",
+            "file_unique_names",
+        ],
+    }
+    available = set(user_day_columns)
+    for modality, requested in modality_columns.items():
+        selected = [name for name in requested if name in available]
+        output_columns = [
+            "user_id",
+            "event_date",
+            *selected,
+            "incident_label",
+            "observable_label",
+            "incident_interval_events",
+            "observable_events",
+            "observable_scenarios",
+        ]
+        projection = ", ".join(quote_identifier(name) for name in output_columns)
+        con.execute(
+            "COPY (SELECT "
+            + projection
+            + " FROM user_day) TO "
+            + quote_sql(features_dir / f"{modality}.parquet")
+            + " (FORMAT PARQUET, COMPRESSION ZSTD)"
         )
 
-    log(f"Diagnostic JSON: {output_path}")
+    return {
+        "rows": con.execute("SELECT COUNT(*) FROM user_day").fetchone()[0],
+        "columns": user_day_columns,
+        "numeric_features": numeric_features,
+        "categorical_features": categorical_columns,
+        "modality_features": modality_columns,
+    }
 
-    return diagnostics
 
+def create_temporal_splits(
+    con: duckdb.DuckDBPyConnection,
+    splits_dir: Path,
+) -> dict[str, Any]:
+    dates = [
+        row[0]
+        for row in con.execute(
+            "SELECT DISTINCT event_date FROM user_day ORDER BY event_date"
+        ).fetchall()
+    ]
+    if len(dates) < 10:
+        raise RuntimeError(
+            f"Only {len(dates)} distinct user-day dates; at least 10 are "
+            "required for a meaningful chronological split."
+        )
 
-# ============================================================
-# Main
-# ============================================================
-
-def main() -> None:
-
-    parser = argparse.ArgumentParser()
-
-    parser.add_argument(
-        "--overwrite",
-        action="store_true",
-        help="Rebuild only model_ready directory.",
-    )
-
-    args = parser.parse_args()
-
-    log(f"Project root: {ROOT}")
-    log(f"Input events: {EVENTS_DIR}")
-    log(f"Output: {OUTPUT_DIR}")
-
-    if OUTPUT_DIR.exists():
-
-        if not args.overwrite:
-            raise FileExistsError(
-                f"{OUTPUT_DIR} уже существует. "
-                "Проверь содержимое и используй --overwrite."
-            )
-
-        log("Removing previous model_ready directory...")
-        shutil.rmtree(OUTPUT_DIR)
-
-    OUTPUT_DIR.mkdir(parents=True)
-
-    events_output = OUTPUT_DIR / "events_corrected"
-    features_dir = OUTPUT_DIR / "features"
-    splits_dir = OUTPUT_DIR / "splits"
-    reports_dir = OUTPUT_DIR / "reports"
-    temp_dir = OUTPUT_DIR / "duckdb_temp"
-
-    for directory in (
-        events_output,
-        features_dir,
-        splits_dir,
-        reports_dir,
-        temp_dir,
-    ):
-        directory.mkdir(parents=True, exist_ok=True)
-
-    observable_path = find_observable_file()
-    parquet_files = get_parquet_files(EVENTS_DIR)
-
-    log(f"Observable matching: {observable_path}")
-    log(f"Parquet fragments found: {len(parquet_files)}")
-
-    database_path = OUTPUT_DIR / "preparation.duckdb"
-
-    con = duckdb.connect(str(database_path))
-    con.execute("SET preserve_insertion_order = false")
+    train_index = max(1, math.floor(len(dates) * 0.70))
+    validation_index = max(train_index + 1, math.floor(len(dates) * 0.85))
+    validation_index = min(validation_index, len(dates) - 1)
+    train_end = dates[train_index - 1]
+    validation_end = dates[validation_index - 1]
+    test_start = dates[validation_index]
 
     con.execute(
-        "SET temp_directory = " + quote_sql(temp_dir)
+        """
+        CREATE TEMP TABLE user_day_with_split AS
+        SELECT
+            *,
+            CASE
+                WHEN event_date <= DATE """
+        + quote_sql(train_end)
+        + """
+                THEN 'train'
+                WHEN event_date <= DATE """
+        + quote_sql(validation_end)
+        + """
+                THEN 'validation'
+                ELSE 'test'
+            END AS split
+        FROM user_day
+        """
     )
-    con.execute(f"SET threads = {THREADS}")
-    con.execute("SET preserve_insertion_order = false")
 
-    try:
-
-        # ----------------------------------------------------
-        # 1. Read source Parquet
-        # ----------------------------------------------------
-
-        log("Registering existing event Parquet files...")
-
+    splits_dir.mkdir(parents=True, exist_ok=True)
+    con.execute(
+        "COPY user_day_with_split TO "
+        + quote_sql(splits_dir / "user_day_with_split.parquet")
+        + " (FORMAT PARQUET, COMPRESSION ZSTD)"
+    )
+    for split_name in ("train", "validation", "test"):
         con.execute(
-            """
-            CREATE VIEW events_raw AS
-            SELECT *
-            FROM read_parquet(
-            """ + parquet_list_sql(parquet_files) + """,
-                union_by_name = true
-            )
-            """
+            "COPY (SELECT * FROM user_day_with_split WHERE split = "
+            + quote_sql(split_name)
+            + ") TO "
+            + quote_sql(splits_dir / f"{split_name}.parquet")
+            + " (FORMAT PARQUET, COMPRESSION ZSTD)"
         )
 
-        event_columns = get_columns(
-            con,
-            "SELECT * FROM events_raw",
+    split_rows = con.execute(
+        """
+        SELECT
+            split,
+            COUNT(*) AS rows,
+            MIN(event_date) AS min_date,
+            MAX(event_date) AS max_date,
+            SUM(incident_label) AS incident_positive_user_days,
+            SUM(observable_label) AS observable_positive_user_days,
+            AVG(incident_label) AS incident_prevalence,
+            AVG(observable_label) AS observable_prevalence
+        FROM user_day_with_split
+        GROUP BY split
+        ORDER BY CASE split
+            WHEN 'train' THEN 1
+            WHEN 'validation' THEN 2
+            ELSE 3
+        END
+        """
+    ).fetchall()
+
+    boundary_crossings = con.execute(
+        """
+        SELECT
+            COUNT_IF(
+                CAST(start_ts AS DATE) <= DATE """
+        + quote_sql(train_end)
+        + """ AND CAST(end_ts AS DATE) > DATE """
+        + quote_sql(train_end)
+        + """) AS train_boundary,
+            COUNT_IF(
+                CAST(start_ts AS DATE) <= DATE """
+        + quote_sql(validation_end)
+        + """ AND CAST(end_ts AS DATE) > DATE """
+        + quote_sql(validation_end)
+        + """) AS validation_boundary
+        FROM incident_intervals
+        """
+    ).fetchone()
+
+    report = {
+        "strategy": "global_chronological_by_unique_calendar_date",
+        "analysis_unit": "user × calendar day",
+        "nominal_ratios": {
+            "train": 0.70,
+            "validation": 0.15,
+            "test": 0.15,
+        },
+        "number_of_unique_dates": len(dates),
+        "train_end": str(train_end),
+        "validation_end": str(validation_end),
+        "test_start": str(test_start),
+        "incident_intervals_crossing_boundaries": {
+            "train_validation_boundary": boundary_crossings[0] or 0,
+            "validation_test_boundary": boundary_crossings[1] or 0,
+        },
+        "splits": [
+            {
+                "split": row[0],
+                "rows": row[1],
+                "min_date": str(row[2]),
+                "max_date": str(row[3]),
+                "incident_positive_user_days": row[4],
+                "observable_positive_user_days": row[5],
+                "incident_prevalence": row[6],
+                "observable_prevalence": row[7],
+            }
+            for row in split_rows
+        ],
+        "warning": (
+            "Chronological ordering is preserved, but a long CERT incident "
+            "interval can cross a date boundary. The number of such intervals "
+            "is reported above; do not interpret this split as incident-group "
+            "independent. Use incident-aware sensitivity analysis when "
+            "interpreting incident_label."
+        ),
+    }
+    write_json(splits_dir / "temporal_split.json", report)
+    return report
+
+
+def prepare_dataset(
+    events_dir: Path = DEFAULT_EVENTS_DIR,
+    observable_file: Path = DEFAULT_OBSERVABLE_FILE,
+    intervals_file: Path = DEFAULT_INTERVALS_FILE,
+    output_dir: Path = DEFAULT_OUTPUT_DIR,
+    *,
+    overwrite: bool = False,
+    memory_limit: str = "8GB",
+    threads: int = 4,
+    expected_observables: int | None = 7_323,
+    expected_incidents: int | None = 70,
+    export_events: bool = False,
+) -> dict[str, Any]:
+    """Build validated CERT r4.2 user-day features and temporal partitions."""
+    events_dir = Path(events_dir).resolve()
+    observable_file = Path(observable_file).resolve()
+    intervals_file = Path(intervals_file).resolve()
+    output_dir = Path(output_dir).resolve()
+
+    for path in (observable_file, intervals_file):
+        if not path.is_file():
+            raise FileNotFoundError(f"Required input file does not exist: {path}")
+
+    if output_dir.exists() and not overwrite:
+        raise FileExistsError(
+            f"Output already exists: {output_dir}. Inspect it or pass --overwrite."
         )
 
-        required = {
+    staging_dir = output_dir.with_name(output_dir.name + ".building")
+    if staging_dir.exists():
+        shutil.rmtree(staging_dir)
+    staging_dir.mkdir(parents=True)
+
+    reports_dir = staging_dir / "reports"
+    features_dir = staging_dir / "features"
+    splits_dir = staging_dir / "splits"
+    temp_dir = staging_dir / "duckdb_temp"
+    for directory in (reports_dir, features_dir, splits_dir, temp_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+
+    files = parquet_files(events_dir)
+    log(f"Project root: {ROOT}")
+    log(f"Input events: {events_dir}")
+    log(f"Observable mapping: {observable_file}")
+    log(f"Incident intervals: {intervals_file}")
+    log(f"Parquet fragments: {len(files)}")
+    log(f"Output staging directory: {staging_dir}")
+
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute(f"SET memory_limit = {quote_sql(memory_limit)}")
+        con.execute(f"SET threads = {int(threads)}")
+        con.execute("SET preserve_insertion_order = false")
+        con.execute("SET temp_directory = " + quote_sql(temp_dir))
+
+        log("Registering event Parquet...")
+        con.execute(
+            "CREATE VIEW events_raw AS SELECT * FROM read_parquet("
+            + parquet_list_sql(files)
+            + ", union_by_name = true)"
+        )
+        event_columns = set(get_columns(con, "events_raw"))
+        required_event_columns = {
             "timestamp",
             "source",
             "event_id",
             "event_user",
             "pc",
         }
-
-        missing = required - set(event_columns)
-
-        if missing:
+        missing_event_columns = required_event_columns - event_columns
+        if missing_event_columns:
             raise RuntimeError(
-                "Отсутствуют поля в Parquet: "
-                + ", ".join(sorted(missing))
+                f"Input Parquet is missing columns: {sorted(missing_event_columns)}"
             )
+        total_events = con.execute("SELECT COUNT(*) FROM events_raw").fetchone()[0]
+        if total_events == 0:
+            raise RuntimeError("The event Parquet dataset is empty.")
+        log(f"Input events: {total_events:,}")
 
-        total_events = con.execute(
-            "SELECT COUNT(*) FROM events_raw"
-        ).fetchone()[0]
-
-        log(f"Events in source Parquet: {total_events:,}")
-
-        if total_events != EXPECTED_EVENTS:
-            raise RuntimeError(
-                f"Ожидалось {EXPECTED_EVENTS:,} событий, "
-                f"получено {total_events:,}."
-            )
-
-        # ----------------------------------------------------
-        # 2. Read observable matching
-        # ----------------------------------------------------
-
-        log("Loading observable_matching.csv...")
-
+        log("Loading observable mapping...")
         con.execute(
-            """
-            CREATE TABLE observable_raw AS
-            SELECT *
-            FROM read_csv_auto(
-            """ + quote_sql(observable_path) + """,
-                header = true,
-                all_varchar = true,
-                sample_size = -1
-            )
-            """
+            "CREATE TEMP TABLE observable_raw AS SELECT * FROM read_csv_auto("
+            + quote_sql(observable_file)
+            + ", header = true, all_varchar = true, sample_size = -1)"
         )
-
-        observable_columns = get_columns(
-            con,
-            "SELECT * FROM observable_raw",
-        )
-
-        required = {
+        observable_raw_columns = set(get_columns(con, "observable_raw"))
+        required_observable_columns = {
             "source",
             "event_id",
             "matched",
@@ -608,679 +633,291 @@ def main() -> None:
             "detail_file",
             "detail_line",
             "detail_user",
+            "source_user",
+            "source_pc",
+            "source_timestamp",
         }
-
-        missing = required - set(observable_columns)
-
-        if missing:
+        missing_observable_columns = (
+            required_observable_columns - observable_raw_columns
+        )
+        if missing_observable_columns:
             raise RuntimeError(
-                "Отсутствуют поля в observable_matching.csv: "
-                + ", ".join(sorted(missing))
+                "observable_matching.csv is missing columns: "
+                f"{sorted(missing_observable_columns)}"
+            )
+
+        false_mapping_rows = con.execute(
+            """
+            SELECT COUNT(*) FROM observable_raw
+            WHERE lower(trim(CAST(matched AS VARCHAR))) <> 'true'
+            """
+        ).fetchone()[0]
+        if false_mapping_rows:
+            raise RuntimeError(
+                f"Observable mapping contains {false_mapping_rows:,} rows "
+                "with matched != True."
             )
 
         observable_id = normalize_id_sql("event_id")
-
         con.execute(
             """
-            CREATE TABLE observable AS
+            CREATE TEMP TABLE observable AS
             SELECT
-                lower(trim(CAST(source AS VARCHAR))) AS source,
-                """ + observable_id + """ AS normalized_event_id,
-                try_cast(scenario AS INTEGER) AS scenario,
-                trim(CAST(incident_user AS VARCHAR)) AS incident_user,
-                trim(CAST(detail_file AS VARCHAR)) AS detail_file,
-                try_cast(detail_line AS BIGINT) AS detail_line,
-                trim(CAST(detail_user AS VARCHAR)) AS detail_user
+                lower(trim(CAST(source AS VARCHAR))) AS source_key,
+                """
+            + observable_id
+            + """
+                AS event_id_key,
+                try_cast(scenario AS INTEGER) AS observable_scenario,
+                trim(CAST(incident_user AS VARCHAR)) AS observable_incident_user,
+                trim(CAST(detail_file AS VARCHAR)) AS observable_detail_file,
+                try_cast(detail_line AS BIGINT) AS observable_detail_line,
+                trim(CAST(detail_user AS VARCHAR)) AS observable_detail_user,
+                lower(trim(CAST(source_user AS VARCHAR))) AS source_user_key,
+                trim(CAST(source_pc AS VARCHAR)) AS source_pc_value,
+                try_strptime(
+                    trim(CAST(source_timestamp AS VARCHAR)),
+                    '%m/%d/%Y %H:%M:%S'
+                ) AS source_timestamp_value
             FROM observable_raw
-            WHERE lower(trim(CAST(matched AS VARCHAR))) = 'true'
             """
         )
 
-        observable_count = con.execute(
-            "SELECT COUNT(*) FROM observable"
-        ).fetchone()[0]
-
-        unique_count = con.execute(
+        observable_count = con.execute("SELECT COUNT(*) FROM observable").fetchone()[0]
+        observable_key_count = con.execute(
             """
-            SELECT COUNT(*)
-            FROM (
-                SELECT DISTINCT source, normalized_event_id
+            SELECT COUNT(*) FROM (
+                SELECT source_key, event_id_key
                 FROM observable
+                GROUP BY source_key, event_id_key
             )
             """
         ).fetchone()[0]
-
         incident_count = con.execute(
+            "SELECT COUNT(DISTINCT observable_detail_file) FROM observable"
+        ).fetchone()[0]
+        source_timestamp_parse_errors = con.execute(
+            "SELECT COUNT(*) FROM observable WHERE source_timestamp_value IS NULL"
+        ).fetchone()[0]
+        if observable_count == 0:
+            raise RuntimeError("No observable records were found.")
+        if observable_key_count != observable_count:
+            raise RuntimeError(
+                "Observable mapping contains duplicate composite keys "
+                "(source, normalized event_id)."
+            )
+        if (
+            expected_observables is not None
+            and observable_count != expected_observables
+        ):
+            raise RuntimeError(
+                f"Expected {expected_observables:,} observable records for this "
+                f"CERT release, found {observable_count:,}."
+            )
+        if expected_incidents is not None and incident_count != expected_incidents:
+            raise RuntimeError(
+                f"Expected {expected_incidents} incident detail files, "
+                f"found {incident_count}."
+            )
+
+        log("Loading and validating incident intervals...")
+        con.execute(
             """
-            SELECT COUNT(DISTINCT detail_file)
-            FROM observable
+            CREATE TEMP TABLE incident_intervals AS
+            SELECT
+                lower(trim(CAST(user AS VARCHAR))) AS user_key,
+                try_strptime(trim(CAST("start" AS VARCHAR)), '%m/%d/%Y %H:%M:%S')
+                    AS start_ts,
+                try_strptime(trim(CAST("end" AS VARCHAR)), '%m/%d/%Y %H:%M:%S')
+                    AS end_ts,
+                try_cast(scenario AS INTEGER) AS scenario
+            FROM read_csv_auto(
+                """
+            + quote_sql(intervals_file)
+            + """,
+                header = true,
+                all_varchar = true,
+                sample_size = -1
+            )
+            """
+        )
+        interval_count = con.execute(
+            "SELECT COUNT(*) FROM incident_intervals"
+        ).fetchone()[0]
+        if expected_incidents is not None and interval_count != expected_incidents:
+            raise RuntimeError(
+                f"Expected {expected_incidents} incident intervals, "
+                f"found {interval_count}."
+            )
+        invalid_intervals = con.execute(
+            """
+            SELECT COUNT(*) FROM incident_intervals
+            WHERE user_key = '' OR start_ts IS NULL OR end_ts IS NULL
+               OR end_ts < start_ts
             """
         ).fetchone()[0]
-
-        log(f"Observable records: {observable_count:,}")
-        log(f"Unique observable keys: {unique_count:,}")
-        log(f"Incidents represented in details: {incident_count:,}")
-
-        if observable_count != EXPECTED_OBSERVABLES:
+        if interval_count == 0 or invalid_intervals:
             raise RuntimeError(
-                f"Ожидалось {EXPECTED_OBSERVABLES:,} observable-записей, "
-                f"получено {observable_count:,}."
+                f"Incident interval validation failed: {invalid_intervals} "
+                f"invalid rows among {interval_count}."
+            )
+        overlapping_intervals = con.execute(
+            """
+            SELECT COUNT(*) FROM (
+                SELECT
+                    user_key,
+                    start_ts,
+                    lag(end_ts) OVER (
+                        PARTITION BY user_key ORDER BY start_ts
+                    ) AS previous_end
+                FROM incident_intervals
+            )
+            WHERE start_ts <= previous_end
+            """
+        ).fetchone()[0]
+        if overlapping_intervals:
+            raise RuntimeError(
+                f"Found {overlapping_intervals} overlapping incident intervals "
+                "for the same user; interval labels would be ambiguous."
             )
 
-        if unique_count != EXPECTED_OBSERVABLES:
-            raise RuntimeError(
-                "Число уникальных observable-ключей "
-                "не соответствует ожидаемому."
-            )
-
-        if incident_count != EXPECTED_INCIDENTS:
-            raise RuntimeError(
-                f"Ожидалось {EXPECTED_INCIDENTS} инцидентов, "
-                f"получено {incident_count}."
-            )
-
-        # ----------------------------------------------------
-        # 3. Normalize event IDs
-        # ----------------------------------------------------
-
-        log("Preparing normalized event IDs...")
-
+        log("Normalizing composite event keys...")
         event_id = normalize_id_sql("e.event_id")
-
         con.execute(
             """
             CREATE VIEW events_normalized AS
             SELECT
                 e.*,
-                lower(trim(CAST(e.source AS VARCHAR))) AS normalized_source,
-                """ + event_id + """ AS normalized_event_id
+                lower(trim(CAST(e.source AS VARCHAR))) AS __source_key,
+                """
+            + event_id
+            + """ AS __event_id_key
             FROM events_raw AS e
             """
         )
 
-        # ----------------------------------------------------
-        # 4. Diagnostics BEFORE matching
-        # ----------------------------------------------------
-
-        diagnostics = save_matching_diagnostics(
-            con,
-            reports_dir / "matching_diagnostics.json",
-        )
-
-        # ----------------------------------------------------
-        # 5. Match
-        # ----------------------------------------------------
-
-        log("Matching observable events to source events...")
-
+        log("Validating observable-to-Parquet matches...")
         con.execute(
             """
-            CREATE TABLE observable_joined AS
+            CREATE TEMP TABLE matched_by_key AS
             SELECT
-                o.source,
-                o.normalized_event_id,
-                o.scenario,
-                o.incident_user,
-                o.detail_file,
-                o.detail_line,
-                o.detail_user,
-                e.event_user,
-                e.pc,
-                e.timestamp
+                o.source_key,
+                o.event_id_key,
+                COUNT(*) AS event_rows,
+                COUNT_IF(
+                    o.source_user_key
+                    <> lower(trim(CAST(e.event_user AS VARCHAR)))
+                ) AS source_user_mismatches,
+                COUNT_IF(
+                    o.source_pc_value
+                    <> trim(CAST(e.pc AS VARCHAR))
+                ) AS source_pc_mismatches,
+                COUNT_IF(
+                    o.source_timestamp_value IS NOT NULL
+                    AND o.source_timestamp_value <> CAST(e.timestamp AS TIMESTAMP)
+                ) AS source_timestamp_mismatches
             FROM observable AS o
             INNER JOIN events_normalized AS e
-                ON o.source = e.normalized_source
-                AND o.normalized_event_id = e.normalized_event_id
+                ON e.__source_key = o.source_key
+               AND e.__event_id_key = o.event_id_key
+            GROUP BY o.source_key, o.event_id_key
             """
         )
-
-        matched_count = con.execute(
-            "SELECT COUNT(*) FROM observable_joined"
-        ).fetchone()[0]
-
-        matched_unique = con.execute(
+        matching_summary_row = con.execute(
             """
-            SELECT COUNT(*)
-            FROM (
-                SELECT DISTINCT source, normalized_event_id
-                FROM observable_joined
-            )
-            """
-        ).fetchone()[0]
-
-        alternate_count = con.execute(
-            """
-            SELECT COUNT(*)
-            FROM observable_joined
-            WHERE incident_user IS NOT NULL
-              AND event_user IS NOT NULL
-              AND trim(incident_user)
-                  <> trim(CAST(event_user AS VARCHAR))
-            """
-        ).fetchone()[0]
-
-        log(f"Matched observable rows: {matched_count:,}")
-        log(f"Matched unique keys: {matched_unique:,}")
-        log(f"Events under another account: {alternate_count:,}")
-
-        if matched_count != EXPECTED_OBSERVABLES:
-
-            raise RuntimeError(
-                "Сопоставление не прошло проверку.\n"
-                f"Ожидалось: {EXPECTED_OBSERVABLES:,}\n"
-                f"Получено: {matched_count:,}\n"
-                f"Совпадения только по ID: "
-                f"{diagnostics['id_only_matches']:,}\n"
-                f"Совпадения по source: "
-                f"{diagnostics['source_only_matches']}\n"
-                "Подробности: reports/matching_diagnostics.json"
-            )
-
-        if matched_unique != EXPECTED_OBSERVABLES:
-            raise RuntimeError(
-                "Число уникальных совпадений не равно "
-                "ожидаемому числу observable-записей."
-            )
-
-        if alternate_count != EXPECTED_ALTERNATE_EVENTS:
-            raise RuntimeError(
-                f"Ожидалось {EXPECTED_ALTERNATE_EVENTS} событий "
-                f"под другой учётной записью, получено {alternate_count}."
-            )
-
-        # ----------------------------------------------------
-        # 6. Build corrected events
-        # ----------------------------------------------------
-
-        log("Building corrected event table...")
-
-        replaced = {
-            "observable_label",
-            "scenario",
-            "incident_user",
-            "observable_detail_file",
-            "observable_detail_line",
-            "observable_detail_user",
-            "event_user_differs_from_incident_user",
-            "normalized_source",
-            "normalized_event_id",
-        }
-
-        excluded = [
-            name
-            for name in event_columns
-            if name in replaced
-        ]
-
-        exclude_sql = ""
-
-        if excluded:
-            exclude_sql = " EXCLUDE (" + ", ".join(
-                quote_identifier(name)
-                for name in excluded
-            ) + ")"
-
-        if "incident_label" in event_columns:
-            incident_expression = (
-                "COALESCE(try_cast(e.incident_label AS INTEGER), 0)"
-            )
-        else:
-            incident_expression = "0"
-
-        con.execute(
-            """
-            CREATE TABLE corrected_events AS
             SELECT
-                e.*
-            """ + exclude_sql + """,
-                """ + incident_expression + """ AS incident_label,
-
-                CASE
-                    WHEN o.normalized_event_id IS NOT NULL THEN 1
-                    ELSE 0
-                END AS observable_label,
-
-                o.scenario AS scenario,
-                o.incident_user AS incident_user,
-                o.detail_file AS observable_detail_file,
-                o.detail_line AS observable_detail_line,
-                o.detail_user AS observable_detail_user,
-
-                CASE
-                    WHEN o.normalized_event_id IS NOT NULL
-                     AND o.incident_user IS NOT NULL
-                     AND e.event_user IS NOT NULL
-                     AND trim(o.incident_user)
-                         <> trim(CAST(e.event_user AS VARCHAR))
-                    THEN 1
-                    ELSE 0
-                END AS event_user_differs_from_incident_user
-
-            FROM events_normalized AS e
-
-            LEFT JOIN observable AS o
-                ON o.source = e.normalized_source
-                AND o.normalized_event_id = e.normalized_event_id
+                COUNT(*) AS matched_keys,
+                COALESCE(SUM(event_rows), 0) AS matched_event_rows,
+                COUNT_IF(event_rows <> 1) AS duplicate_event_keys,
+                COALESCE(SUM(source_user_mismatches), 0) AS user_mismatches,
+                COALESCE(SUM(source_pc_mismatches), 0) AS pc_mismatches,
+                COALESCE(SUM(source_timestamp_mismatches), 0) AS timestamp_mismatches
+            FROM matched_by_key
             """
-        )
-
-        corrected_count = con.execute(
-            "SELECT COUNT(*) FROM corrected_events"
-        ).fetchone()[0]
-
-        corrected_observable = con.execute(
-            "SELECT SUM(observable_label) FROM corrected_events"
-        ).fetchone()[0]
-
-        corrected_alternate = con.execute(
-            """
-            SELECT SUM(event_user_differs_from_incident_user)
-            FROM corrected_events
-            """
-        ).fetchone()[0]
-
-        log(f"Corrected events: {corrected_count:,}")
-        log(f"Observable labels: {corrected_observable:,}")
-        log(f"Alternate-account labels: {corrected_alternate:,}")
-
-        if corrected_count != EXPECTED_EVENTS:
-            raise RuntimeError("Изменилось число исходных событий.")
-
-        if corrected_observable != EXPECTED_OBSERVABLES:
-            raise RuntimeError("Неверное число observable_label.")
-
-        if corrected_alternate != EXPECTED_ALTERNATE_EVENTS:
-            raise RuntimeError("Неверное число alternate-account событий.")
-
-        # ----------------------------------------------------
-        # 7. Save corrected event Parquet
-        # ----------------------------------------------------
-
-        log("Writing corrected event Parquet...")
-
-        con.execute(
-            """
-            COPY corrected_events
-            TO """ + quote_sql(events_output) + """
-            (
-                FORMAT PARQUET,
-                PARTITION_BY (source),
-                COMPRESSION ZSTD
-            )
-            """
-        )
-
-        # ----------------------------------------------------
-        # 8. Build user-day features
-        # ----------------------------------------------------
-
-        log("Building user-day features...")
-
-        corrected_columns = set(
-            get_columns(
-                con,
-                "SELECT * FROM corrected_events",
-            )
-        )
-
-        expressions = [
-            "COUNT(*) AS total_events",
-            "COUNT_IF(lower(CAST(source AS VARCHAR)) = 'logon') AS logon_events",
-            "COUNT_IF(lower(CAST(source AS VARCHAR)) = 'device') AS device_events",
-            "COUNT_IF(lower(CAST(source AS VARCHAR)) = 'http') AS http_events",
-            "COUNT_IF(lower(CAST(source AS VARCHAR)) = 'email') AS email_events",
-            "COUNT_IF(lower(CAST(source AS VARCHAR)) = 'file') AS file_events",
-            "MAX(incident_label) AS incident_label",
-            "MAX(observable_label) AS observable_label",
-            "COUNT(DISTINCT event_user) AS distinct_event_users",
-            "COUNT(DISTINCT pc) AS distinct_pcs",
-        ]
-
-        if "activity" in corrected_columns:
-
-            expressions.extend(
-                [
-                    """
-                    COUNT_IF(
-                        lower(CAST(source AS VARCHAR)) = 'logon'
-                        AND lower(CAST(activity AS VARCHAR)) LIKE '%logon%'
-                    ) AS logon_login_count
-                    """,
-                    """
-                    COUNT_IF(
-                        lower(CAST(source AS VARCHAR)) = 'logon'
-                        AND lower(CAST(activity AS VARCHAR)) LIKE '%logoff%'
-                    ) AS logon_logoff_count
-                    """,
-                    """
-                    COUNT_IF(
-                        lower(CAST(source AS VARCHAR)) = 'device'
-                        AND lower(CAST(activity AS VARCHAR)) LIKE '%connect%'
-                    ) AS device_connect_count
-                    """,
-                    """
-                    COUNT_IF(
-                        lower(CAST(source AS VARCHAR)) = 'device'
-                        AND lower(CAST(activity AS VARCHAR)) LIKE '%disconnect%'
-                    ) AS device_disconnect_count
-                    """,
-                ]
-            )
-
-        if "url" in corrected_columns:
-
-            expressions.extend(
-                [
-                    """
-                    COUNT(DISTINCT CASE
-                        WHEN lower(CAST(source AS VARCHAR)) = 'http'
-                        THEN split_part(
-                            split_part(CAST(url AS VARCHAR), '/', 3),
-                            ':',
-                            1
-                        )
-                    END) AS http_unique_hosts
-                    """,
-                    """
-                    COUNT_IF(
-                        lower(CAST(source AS VARCHAR)) = 'http'
-                        AND lower(CAST(url AS VARCHAR)) LIKE 'https%'
-                    ) AS http_https_count
-                    """,
-                ]
-            )
-
-        if "size" in corrected_columns:
-
-            expressions.extend(
-                [
-                    """
-                    AVG(
-                        CASE WHEN lower(CAST(source AS VARCHAR)) = 'email'
-                        THEN try_cast(size AS DOUBLE) END
-                    ) AS email_avg_size
-                    """,
-                    """
-                    MAX(
-                        CASE WHEN lower(CAST(source AS VARCHAR)) = 'email'
-                        THEN try_cast(size AS DOUBLE) END
-                    ) AS email_max_size
-                    """,
-                ]
-            )
-
-        if "attachments" in corrected_columns:
-
-            expressions.append(
-                """
-                SUM(
-                    CASE WHEN lower(CAST(source AS VARCHAR)) = 'email'
-                    THEN COALESCE(try_cast(attachments AS DOUBLE), 0)
-                    ELSE 0 END
-                ) AS email_attachments_sum
-                """
-            )
-
-        if "filename" in corrected_columns:
-
-            expressions.append(
-                """
-                COUNT(DISTINCT CASE
-                    WHEN lower(CAST(source AS VARCHAR)) = 'file'
-                    THEN lower(
-                        reverse(
-                            split_part(
-                                reverse(CAST(filename AS VARCHAR)),
-                                '.',
-                                1
-                            )
-                        )
-                    )
-                END) AS file_unique_extensions
-                """
-            )
-
-        ldap_candidates = [
-            "role",
-            "business_unit",
-            "functional_unit",
-            "department",
-            "team",
-            "supervisor",
-        ]
-
-        ldap_columns = []
-
-        for name in ldap_candidates:
-
-            if name in corrected_columns:
-
-                ldap_columns.append(name)
-
-                expressions.append(
-                    "ANY_VALUE(CAST("
-                    + quote_identifier(name)
-                    + " AS VARCHAR)) AS "
-                    + quote_identifier("ldap_" + name)
-                )
-
-        feature_sql = ",\n".join(expressions)
-
-        con.execute(
-            """
-            CREATE TABLE user_day AS
-            SELECT
-                CAST(event_user AS VARCHAR) AS user_id,
-                CAST(timestamp AS DATE) AS event_date,
-                """ + feature_sql + """
-            FROM corrected_events
-            WHERE event_user IS NOT NULL
-              AND timestamp IS NOT NULL
-            GROUP BY
-                CAST(event_user AS VARCHAR),
-                CAST(timestamp AS DATE)
-            """
-        )
-
-        user_day_count = con.execute(
-            "SELECT COUNT(*) FROM user_day"
-        ).fetchone()[0]
-
-        log(f"User-day rows: {user_day_count:,}")
-
-        # ----------------------------------------------------
-        # 9. Save user-day and modality tables
-        # ----------------------------------------------------
-
-        con.execute(
-            """
-            COPY user_day
-            TO """ + quote_sql(features_dir / "user_day.parquet") + """
-            (FORMAT PARQUET, COMPRESSION ZSTD)
-            """
-        )
-
-        user_day_columns = set(
-            get_columns(con, "SELECT * FROM user_day")
-        )
-
-        modality_columns = {
-            "logon": [
-                "logon_events",
-                "logon_login_count",
-                "logon_logoff_count",
-            ],
-            "device": [
-                "device_events",
-                "device_connect_count",
-                "device_disconnect_count",
-            ],
-            "http": [
-                "http_events",
-                "http_unique_hosts",
-                "http_https_count",
-            ],
-            "email": [
-                "email_events",
-                "email_avg_size",
-                "email_max_size",
-                "email_attachments_sum",
-            ],
-            "file": [
-                "file_events",
-                "file_unique_extensions",
-            ],
+        ).fetchone()
+        (
+            matched_keys,
+            matched_rows,
+            duplicate_keys,
+            user_mismatches,
+            pc_mismatches,
+            timestamp_mismatches,
+        ) = matching_summary_row
+        missing_keys = observable_count - matched_keys
+        matching_report = {
+            "observable_records": observable_count,
+            "unique_composite_keys": observable_key_count,
+            "matched_composite_keys": matched_keys,
+            "matched_event_rows": matched_rows,
+            "missing_composite_keys": missing_keys,
+            "composite_keys_with_duplicate_source_rows": duplicate_keys,
+            "source_user_mismatches": user_mismatches,
+            "source_pc_mismatches": pc_mismatches,
+            "source_timestamp_mismatches": timestamp_mismatches,
+            "source_timestamp_parse_errors": source_timestamp_parse_errors,
+            "incident_detail_files": incident_count,
+            "incident_intervals": interval_count,
+            "normalization": (
+                "lower(trim(event_id)); remove one surrounding brace pair; "
+                "match on (lower(source), normalized_event_id)"
+            ),
         }
+        write_json(reports_dir / "matching_validation.json", matching_report)
 
-        for modality, requested in modality_columns.items():
-
-            selected = [
-                name for name in requested
-                if name in user_day_columns
-            ]
-
-            columns = [
-                "user_id",
-                "event_date",
-                *selected,
-                "incident_label",
-                "observable_label",
-            ]
-
-            select_sql = ", ".join(
-                quote_identifier(name)
-                for name in columns
-            )
-
+        if (
+            missing_keys
+            or duplicate_keys
+            or user_mismatches
+            or pc_mismatches
+            or timestamp_mismatches
+            or source_timestamp_parse_errors
+        ):
             con.execute(
                 """
                 COPY (
-                    SELECT """ + select_sql + """
-                    FROM user_day
-                )
-                TO """ + quote_sql(
-                    features_dir / f"{modality}.parquet"
-                ) + """
-                (FORMAT PARQUET, COMPRESSION ZSTD)
-                """
+                    SELECT
+                        o.source_key AS source,
+                        o.event_id_key AS normalized_event_id,
+                        CASE
+                            WHEN m.event_id_key IS NULL THEN 'missing'
+                            WHEN m.event_rows <> 1 THEN 'duplicate_source_rows'
+                            WHEN m.source_user_mismatches > 0
+                                THEN 'source_user_mismatch'
+                            WHEN m.source_pc_mismatches > 0 THEN 'source_pc_mismatch'
+                            WHEN o.source_timestamp_value IS NULL
+                                THEN 'source_timestamp_parse_error'
+                            WHEN m.source_timestamp_mismatches > 0
+                                THEN 'source_timestamp_mismatch'
+                            ELSE 'unknown'
+                        END AS exception
+                    FROM observable o
+                    LEFT JOIN matched_by_key m
+                      ON m.source_key = o.source_key
+                     AND m.event_id_key = o.event_id_key
+                    WHERE m.event_id_key IS NULL
+                       OR m.event_rows <> 1
+                       OR m.source_user_mismatches > 0
+                       OR m.source_pc_mismatches > 0
+                       OR m.source_timestamp_mismatches > 0
+                       OR o.source_timestamp_value IS NULL
+                ) TO """
+                + quote_sql(reports_dir / "matching_exceptions.csv")
+                + " (HEADER, DELIMITER ',')"
             )
-
-        # ----------------------------------------------------
-        # 10. Temporal split
-        # ----------------------------------------------------
-
-        log("Creating chronological temporal split...")
-
-        dates = [
-            row[0]
-            for row in con.execute(
-                """
-                SELECT DISTINCT event_date
-                FROM user_day
-                ORDER BY event_date
-                """
-            ).fetchall()
-        ]
-
-        if len(dates) < 10:
             raise RuntimeError(
-                "Недостаточно уникальных дат для temporal split."
+                "Observable validation failed. See "
+                "model_ready.building/reports/matching_validation.json "
+                "and matching_exceptions.csv."
             )
 
-        train_index = int(len(dates) * 0.70)
-        validation_index = int(len(dates) * 0.85)
-
-        train_end = dates[train_index - 1]
-        validation_end = dates[validation_index - 1]
-        test_start = dates[validation_index]
-
-        con.execute(
-            """
-            CREATE TABLE user_day_with_split AS
-            SELECT
-                *,
-                CASE
-                    WHEN event_date <= DATE """ + quote_sql(train_end) + """
-                    THEN 'train'
-                    WHEN event_date <= DATE """ + quote_sql(validation_end) + """
-                    THEN 'validation'
-                    ELSE 'test'
-                END AS split
-            FROM user_day
-            """
+        log(
+            f"Validated {matched_keys:,}/{observable_count:,} observable keys; "
+            "no missing, duplicate or metadata-mismatched events."
         )
 
-        con.execute(
-            """
-            COPY user_day_with_split
-            TO """ + quote_sql(
-                features_dir / "user_day_with_split.parquet"
-            ) + """
-            (FORMAT PARQUET, COMPRESSION ZSTD)
-            """
-        )
-
-        split_rows = con.execute(
-            """
-            SELECT
-                split,
-                COUNT(*) AS rows,
-                MIN(event_date) AS min_date,
-                MAX(event_date) AS max_date,
-                SUM(incident_label) AS incident_positive_rows,
-                SUM(observable_label) AS observable_positive_rows
-            FROM user_day_with_split
-            GROUP BY split
-            ORDER BY
-                CASE split
-                    WHEN 'train' THEN 1
-                    WHEN 'validation' THEN 2
-                    ELSE 3
-                END
-            """
-        ).fetchall()
-
-        split_report = {
-            "strategy": "global_chronological",
-            "unit": "user_day",
-            "ratios": {
-                "train": 0.70,
-                "validation": 0.15,
-                "test": 0.15,
-            },
-            "number_of_unique_dates": len(dates),
-            "train_end": str(train_end),
-            "validation_end": str(validation_end),
-            "test_start": str(test_start),
-            "splits": [
-                {
-                    "split": row[0],
-                    "rows": row[1],
-                    "min_date": str(row[2]),
-                    "max_date": str(row[3]),
-                    "incident_positive_rows": row[4],
-                    "observable_positive_rows": row[5],
-                }
-                for row in split_rows
-            ],
-            "warning": (
-                "Глобальное временное разбиение может разделять "
-                "длительные инциденты между выборками."
-            ),
-        }
-
-        write_json(
-            splits_dir / "temporal_split.json",
-            split_report,
-        )
-
-        # ----------------------------------------------------
-        # 11. Feature metadata
-        # ----------------------------------------------------
-
-        excluded_features = {
-            "user_id",
-            "event_date",
+        log("Creating corrected event view with independent labels...")
+        normalized_columns = get_columns(con, "events_normalized")
+        replaced_columns = {
             "incident_label",
             "observable_label",
             "scenario",
@@ -1289,118 +926,251 @@ def main() -> None:
             "observable_detail_line",
             "observable_detail_user",
             "event_user_differs_from_incident_user",
-            "split",
+            "__source_key",
+            "__event_id_key",
         }
-
-        feature_columns = [
-            name
-            for name in get_columns(
-                con,
-                "SELECT * FROM user_day",
-            )
-            if name not in excluded_features
+        base_columns = [
+            name for name in normalized_columns if name not in replaced_columns
         ]
-
-        feature_metadata = {
-            "dataset": "CERT r4.2",
-            "analysis_unit": "user × calendar day",
-            "feature_columns": feature_columns,
-            "excluded_columns": sorted(excluded_features),
-            "ldap_columns": [
-                "ldap_" + name for name in ldap_columns
-            ],
-            "labels": {
-                "incident_label": (
-                    "Inherited coarse incident-associated label."
-                ),
-                "observable_label": (
-                    "User-day contains at least one matched "
-                    "observable event."
-                ),
-            },
-            "notes": [
-                "Labels must not be model input features.",
-                "User identifiers must not be model input features.",
-                "Fit preprocessing on training data only.",
-                "Psychometric variables are excluded.",
-                "LDAP categorical variables require encoding.",
-                "Only user-days with recorded events are included.",
-                "Missing observable labels do not prove normality.",
-            ],
-        }
-
-        write_json(
-            features_dir / "feature_columns.json",
-            feature_metadata,
+        base_projection = ", ".join(
+            f"e.{quote_identifier(name)}" for name in base_columns
+        )
+        con.execute(
+            """
+            CREATE VIEW corrected_events AS
+            SELECT
+                """
+            + base_projection
+            + """,
+                CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM incident_intervals i
+                    WHERE i.user_key =
+                        lower(trim(CAST(e.event_user AS VARCHAR)))
+                      AND CAST(e.timestamp AS TIMESTAMP)
+                          BETWEEN i.start_ts AND i.end_ts
+                ) THEN 1 ELSE 0 END::TINYINT AS incident_label,
+                CASE WHEN o.event_id_key IS NOT NULL
+                    THEN 1 ELSE 0 END::TINYINT AS observable_label,
+                o.observable_scenario,
+                o.observable_incident_user,
+                o.observable_detail_file,
+                o.observable_detail_line,
+                o.observable_detail_user,
+                CASE
+                    WHEN o.event_id_key IS NOT NULL
+                     AND lower(trim(CAST(e.event_user AS VARCHAR)))
+                         <> lower(trim(o.observable_incident_user))
+                    THEN 1 ELSE 0
+                END::TINYINT AS event_user_differs_from_incident_user
+            FROM events_normalized e
+            LEFT JOIN observable o
+              ON o.source_key = e.__source_key
+             AND o.event_id_key = e.__event_id_key
+            """
         )
 
-        # ----------------------------------------------------
-        # 12. Final report
-        # ----------------------------------------------------
+        label_counts = con.execute(
+            """
+            SELECT
+                COUNT(*) AS events,
+                SUM(incident_label) AS incident_interval_events,
+                SUM(observable_label) AS observable_events,
+                SUM(event_user_differs_from_incident_user)
+                    AS observable_events_under_other_accounts
+            FROM corrected_events
+            """
+        ).fetchone()
+        if label_counts[0] != total_events:
+            raise RuntimeError(
+                "Corrected event view changed the number of source events."
+            )
+        if label_counts[2] != observable_count:
+            raise RuntimeError(
+                "Corrected observable labels do not equal validated mapping count."
+            )
+
+        if export_events:
+            log("Exporting corrected event Parquet (this duplicates the event data)...")
+            event_output = staging_dir / "events_corrected"
+            event_output.mkdir(parents=True, exist_ok=True)
+            con.execute(
+                "COPY corrected_events TO "
+                + quote_sql(event_output)
+                + " (FORMAT PARQUET, PARTITION_BY (source), COMPRESSION ZSTD)"
+            )
+
+        log("Building user-day and modality features...")
+        feature_report = create_user_day_features(con, features_dir)
+        user_day_count = feature_report["rows"]
+        log(f"User-day rows: {user_day_count:,}")
+
+        log("Creating chronological train/validation/test partitions...")
+        split_report = create_temporal_splits(con, splits_dir)
 
         source_counts = con.execute(
             """
-            SELECT
-                lower(CAST(source AS VARCHAR)),
-                COUNT(*)
-            FROM corrected_events
+            SELECT lower(CAST(source AS VARCHAR)) AS source, COUNT(*) AS rows
+            FROM events_raw
             GROUP BY 1
             ORDER BY 1
             """
         ).fetchall()
-
         report = {
             "dataset": "CERT r4.2",
-            "input_events": str(EVENTS_DIR),
-            "observable_matching": str(observable_path),
-            "output": str(OUTPUT_DIR),
+            "input_events_dir": str(events_dir),
+            "observable_mapping": str(observable_file),
+            "incident_intervals": str(intervals_file),
+            "input_parquet_fragments": len(files),
             "counts": {
                 "source_events": total_events,
-                "corrected_events": corrected_count,
                 "observable_records": observable_count,
-                "matched_observable_records": matched_count,
-                "matched_unique_keys": matched_unique,
+                "observable_unique_keys": observable_key_count,
+                "matched_observable_keys": matched_keys,
                 "incident_detail_files": incident_count,
-                "alternate_account_events": alternate_count,
+                "incident_intervals": interval_count,
+                "incident_interval_events": label_counts[1],
+                "observable_events": label_counts[2],
+                "observable_events_under_other_accounts": label_counts[3],
                 "user_day_rows": user_day_count,
             },
-            "source_counts": {
-                row[0]: row[1]
-                for row in source_counts
+            "source_counts": {row[0]: row[1] for row in source_counts},
+            "analysis_unit": "user × calendar day",
+            "feature_columns": feature_report,
+            "labels": {
+                "incident_label": (
+                    "Coarse event_user × incident-interval overlap. "
+                    "Not an event-level maliciousness assertion."
+                ),
+                "observable_label": (
+                    "Exact source + normalized event_id match to detailed "
+                    "CERT observable records."
+                ),
             },
-            "features": feature_columns,
-            "ldap_columns": ldap_columns,
             "temporal_split": split_report,
-            "warnings": [
-                "Incident labels are coarse and do not mean every event is malicious.",
-                "Observable labels identify detail-file matches, not necessarily all malicious events.",
-                "No observable label does not imply normal behavior.",
-                "Temporal split may divide long incidents between partitions.",
-                "User-day data is sparse and contains only days with events.",
-                "Preprocessing must be fitted on training data only.",
+            "limitations": [
+                (
+                    "Only event-observed user-days are included; no dense "
+                    "user-day panel is created."
+                ),
+                (
+                    "Unlabelled user-days are not guaranteed normal because "
+                    "CERT ground truth may be incomplete."
+                ),
+                (
+                    "Observable events under alternate accounts are retained "
+                    "and assigned to the event_user's user-day."
+                ),
+                (
+                    "Global chronological splitting can place portions of one "
+                    "long incident in different partitions; see temporal_split.json."
+                ),
+                (
+                    "Psychometric attributes are excluded from the primary "
+                    "operational feature set."
+                ),
+                (
+                    "All encoders, imputers, scalers, feature selection and "
+                    "thresholds must be fitted without using the test partition."
+                ),
             ],
         }
+        write_json(reports_dir / "preparation_report.json", report)
 
         write_json(
-            reports_dir / "preparation_report.json",
-            report,
+            staging_dir / "manifest.json",
+            {
+                "dataset": "CERT r4.2",
+                "analysis_unit": "user × calendar day",
+                "source_events": total_events,
+                "user_day_rows": user_day_count,
+                "exported_corrected_events": export_events,
+                "outputs": [
+                    "features/user_day.parquet",
+                    "features/logon.parquet",
+                    "features/device.parquet",
+                    "features/http.parquet",
+                    "features/email.parquet",
+                    "features/file.parquet",
+                    "features/feature_columns.json",
+                    "splits/user_day_with_split.parquet",
+                    "splits/train.parquet",
+                    "splits/validation.parquet",
+                    "splits/test.parquet",
+                    "splits/temporal_split.json",
+                    "reports/matching_validation.json",
+                    "reports/preparation_report.json",
+                ],
+            },
         )
-
-        log("Preparation completed successfully.")
-        log(f"Corrected events: {corrected_count:,}")
-        log(f"Observable events: {corrected_observable:,}")
-        log(f"Alternate-account events: {corrected_alternate:,}")
-        log(f"User-day rows: {user_day_count:,}")
-        log(f"Feature columns: {len(feature_columns)}")
-        log(f"Output: {OUTPUT_DIR}")
+        write_json(reports_dir / "matching_validation.json", matching_report)
 
     finally:
         con.close()
 
+    if output_dir.exists():
+        if not overwrite:
+            raise FileExistsError(f"Output appeared during preparation: {output_dir}")
+        shutil.rmtree(output_dir)
+    staging_dir.rename(output_dir)
+
+    log("Preparation completed successfully.")
+    log(f"Final output: {output_dir}")
+    log(f"User-day rows: {user_day_count:,}")
+    log(
+        "Labels: "
+        f"incident_interval={label_counts[1]:,}, "
+        f"observable={label_counts[2]:,}, "
+        f"alternate_account_observable={label_counts[3]:,}"
+    )
+    return report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Prepare CERT r4.2 user-day features for classical anomaly detection."
+        ),
+    )
+    parser.add_argument("--events-dir", type=Path, default=DEFAULT_EVENTS_DIR)
+    parser.add_argument("--observable-file", type=Path, default=DEFAULT_OBSERVABLE_FILE)
+    parser.add_argument("--intervals-file", type=Path, default=DEFAULT_INTERVALS_FILE)
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument("--memory-limit", default="8GB")
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--expected-observables", type=int, default=7_323)
+    parser.add_argument("--expected-incidents", type=int, default=70)
+    parser.add_argument("--skip-release-count-checks", action="store_true")
+    parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument(
+        "--export-events",
+        action="store_true",
+        help=(
+            "Also export all corrected events; this duplicates the large event dataset."
+        ),
+    )
+    args = parser.parse_args()
+
+    if args.threads < 1:
+        parser.error("--threads must be at least 1")
+
+    prepare_dataset(
+        events_dir=args.events_dir,
+        observable_file=args.observable_file,
+        intervals_file=args.intervals_file,
+        output_dir=args.output_dir,
+        overwrite=args.overwrite,
+        memory_limit=args.memory_limit,
+        threads=args.threads,
+        expected_observables=(
+            None if args.skip_release_count_checks else args.expected_observables
+        ),
+        expected_incidents=(
+            None if args.skip_release_count_checks else args.expected_incidents
+        ),
+        export_events=args.export_events,
+    )
+
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as error:
-        log(f"ERROR: {error}")
-        raise
+    main()

@@ -1,8 +1,6 @@
-
 from pathlib import Path
 
 import pyarrow.dataset as ds
-import pyarrow.parquet as pq
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +31,7 @@ def main():
     observable["event_id"] = observable["event_id"].str.strip()
 
     expected_ids = set(observable["event_id"])
-    expected_keys = set(zip(observable["source"], observable["event_id"]))
+    expected_keys = set(zip(observable["source"], observable["event_id"], strict=False))
 
     dataset = ds.dataset(str(PARQUET_PATH), format="parquet")
 
@@ -102,7 +100,7 @@ def main():
     for batch in scanner.to_batches():
         data = batch.to_pydict()
 
-        for source, event_id in zip(data["source"], data["event_id"]):
+        for source, event_id in zip(data["source"], data["event_id"], strict=False):
             if source is None or event_id is None:
                 continue
 

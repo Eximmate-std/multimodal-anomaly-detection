@@ -45,7 +45,25 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B"]
 ignore = []
 
+[tool.ruff.lint.isort]
+known-first-party = ["mad", "scripts"]
+known-third-party = ["duckdb"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["I001"]
+"tests/*.py" = ["I001"]
+
+[tool.ruff.format]
+exclude = [
+    "scripts/analyze_ground_truth.py",
+    "scripts/audit_cert.py",
+    "scripts/build_event_dataset.py",
+    "scripts/diagnose_observable_matching.py",
+    "scripts/inspect_parquet_keys.py",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = [".", "src"]
 python_files = ["test_*.py"]
 addopts = "-ra"
