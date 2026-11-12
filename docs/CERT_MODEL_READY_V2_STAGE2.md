@@ -38,7 +38,10 @@ For each of the 1-hour, 4-hour and 1-day user windows, Stage 2 produces:
 4. **Cross-modal transitions:** adjacent event transitions, including
    device-to-file, file-to-HTTP and device-to-HTTP transitions within 60
    minutes.
-5. **Personal history:** mean and standard deviation of the previous 30 active
+5. **Source-specific behavior:** logon/logoff and device connect/disconnect
+   counts; distinct HTTP URLs; email size and attachment summaries; distinct
+   file names and extensions.
+6. **Personal history:** mean and standard deviation of the previous 30 active
    windows for total and per-modality event counts, standardized deviation and
    ratio to the historical mean.
 
