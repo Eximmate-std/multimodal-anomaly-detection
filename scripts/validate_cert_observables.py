@@ -169,31 +169,45 @@ def run_validation(
             "SELECT COUNT(*) FROM cert_events"
         ).fetchone()[0]
 
-        # The observable table is the small side. Aggregate only joined rows.
+        # Use an INNER JOIN for the large scan so DuckDB can build its hash
+        # table from the small observable side. Complete the key universe with
+        # a second join between two small tables; avoid a large-side LEFT JOIN.
+        con.execute(
+            """
+            CREATE TEMP TABLE matched_observable_rows AS
+            SELECT
+                o.source,
+                o.normalized_event_id,
+                COUNT(e.event_id) AS parquet_rows,
+                COUNT(*) FILTER (
+                    WHERE e.event_timestamp != o.expected_timestamp
+                ) AS timestamp_mismatches,
+                COUNT(*) FILTER (
+                    WHERE e.event_user != o.source_user
+                ) AS user_mismatches,
+                COUNT(*) FILTER (
+                    WHERE e.pc != o.source_pc
+                ) AS pc_mismatches
+            FROM cert_events AS e
+            INNER JOIN observable_input AS o
+              ON e.source = o.source
+             AND e.normalized_event_id = o.normalized_event_id
+            GROUP BY o.source, o.normalized_event_id
+            """
+        )
         con.execute(
             """
             CREATE TEMP TABLE observable_probe AS
             SELECT
                 o.source,
                 o.normalized_event_id,
-                COUNT(e.event_id) AS parquet_rows,
-                COUNT(*) FILTER (
-                    WHERE e.event_id IS NOT NULL
-                      AND e.event_timestamp != o.expected_timestamp
-                ) AS timestamp_mismatches,
-                COUNT(*) FILTER (
-                    WHERE e.event_id IS NOT NULL
-                      AND e.event_user != o.source_user
-                ) AS user_mismatches,
-                COUNT(*) FILTER (
-                    WHERE e.event_id IS NOT NULL
-                      AND e.pc != o.source_pc
-                ) AS pc_mismatches
+                COALESCE(m.parquet_rows, 0) AS parquet_rows,
+                COALESCE(m.timestamp_mismatches, 0) AS timestamp_mismatches,
+                COALESCE(m.user_mismatches, 0) AS user_mismatches,
+                COALESCE(m.pc_mismatches, 0) AS pc_mismatches
             FROM observable_input AS o
-            LEFT JOIN cert_events AS e
-              ON e.source = o.source
-             AND e.normalized_event_id = o.normalized_event_id
-            GROUP BY o.source, o.normalized_event_id
+            LEFT JOIN matched_observable_rows AS m
+              USING (source, normalized_event_id)
             """
         )
 
