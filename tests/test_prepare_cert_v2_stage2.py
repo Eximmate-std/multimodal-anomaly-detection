@@ -138,3 +138,40 @@ def test_event_features_are_chronological_and_capture_novelty(
         assert aggregate == (1, 2, 100.0, 100.0, 100.0, 2.0, 1, 0, 1)
     finally:
         con.close()
+
+
+
+def test_optional_email_numeric_fields_can_be_absent(tmp_path: Path) -> None:
+    parquet = tmp_path / "events.parquet"
+    parquet_sql_path = str(parquet).replace("\\", "/").replace("'", "''")
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute(
+            f"""
+            COPY (
+                SELECT * FROM (
+                    VALUES
+                    (TIMESTAMP '2020-01-01 00:00:00', 'email', '1', 'u1',
+                     'pc1', NULL, NULL, NULL, 'a@example.test', NULL, NULL)
+                ) AS t(timestamp, source, event_id, event_user, pc, activity,
+                       url, filename, "to", cc, bcc)
+            ) TO '{parquet_sql_path}' (FORMAT PARQUET)
+            """
+        )
+    finally:
+        con.close()
+
+    con = duckdb.connect(":memory:")
+    try:
+        assert build_event_features(con, tmp_path) == 1
+        row = con.execute(
+            "SELECT email_size, email_attachments FROM event_features"
+        ).fetchone()
+        assert row == (None, None)
+        con.execute(aggregate_window_sql("1h", "1 hour"))
+        aggregate = con.execute(
+            "SELECT email_mean_size, email_attachments_sum FROM aggregate_1h"
+        ).fetchone()
+        assert aggregate == (None, None)
+    finally:
+        con.close()
