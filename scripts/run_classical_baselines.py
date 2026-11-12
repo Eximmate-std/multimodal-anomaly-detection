@@ -179,11 +179,15 @@ def run(args: argparse.Namespace) -> Path:
                                 ],
                                 "test_ap": result["test"]["average_precision"],
                                 "test_roc_auc": result["test"]["roc_auc"],
-                                "test_precision_at_validation_threshold": result["test"].get(
-                                    "threshold_precision", float("nan")
+                                "test_precision_at_validation_threshold": (
+                                    result["test"].get(
+                                        "threshold_precision", float("nan")
+                                    )
                                 ),
-                                "test_recall_at_validation_threshold": result["test"].get(
-                                    "threshold_recall", float("nan")
+                                "test_recall_at_validation_threshold": (
+                                    result["test"].get(
+                                        "threshold_recall", float("nan")
+                                    )
                                 ),
                                 "test_alert_fraction": result["test"].get(
                                     "alert_fraction", float("nan")
