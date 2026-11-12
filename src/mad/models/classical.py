@@ -11,9 +11,7 @@ from sklearn.ensemble import IsolationForest
 from sklearn.neighbors import LocalOutlierFactor
 from sklearn.svm import OneClassSVM
 
-ModelName = Literal[
-    "isolation_forest", "lof", "one_class_svm", "elliptic_envelope"
-]
+ModelName = Literal["isolation_forest", "lof", "one_class_svm", "elliptic_envelope"]
 
 
 @dataclass(frozen=True)
