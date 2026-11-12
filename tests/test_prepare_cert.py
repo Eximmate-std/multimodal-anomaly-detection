@@ -177,14 +177,26 @@ def test_prepare_cert_creates_separate_labels_and_user_day_features(
     assert incident_day["observable_label"] == 1
     assert incident_day["logon_login_count"] == 2
 
-    http_day = next(row for row in user_days if row["event_date"] == datetime(2010, 1, 11).date())
+    http_day = next(
+        row
+        for row in user_days
+        if row["event_date"] == datetime(2010, 1, 11).date()
+    )
     assert http_day["http_unique_hosts"] == 1
     assert http_day["http_unique_urls"] == 1
 
-    file_day = next(row for row in user_days if row["event_date"] == datetime(2010, 1, 12).date())
+    file_day = next(
+        row
+        for row in user_days
+        if row["event_date"] == datetime(2010, 1, 12).date()
+    )
     assert file_day["file_unique_extensions"] == 1
 
-    email_day = next(row for row in user_days if row["event_date"] == datetime(2010, 1, 13).date())
+    email_day = next(
+        row
+        for row in user_days
+        if row["event_date"] == datetime(2010, 1, 13).date()
+    )
     assert email_day["email_mean_size"] == 1200
     assert email_day["email_attachments_sum"] == 2
 
