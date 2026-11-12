@@ -32,7 +32,7 @@ def make_detector(
     lof_neighbors: int = 35,
     lof_max_train_rows: int = 5_000,
     svm_max_train_rows: int = 5_000,
-    elliptic_max_train_rows: int = 20_000,
+    elliptic_max_train_rows: int = 5_000,
 ) -> DetectorSpec:
     """Construct a detector; all estimators expose higher scores = more anomalous.
 
