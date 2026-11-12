@@ -1,6 +1,5 @@
-
-from pathlib import Path
 from collections import Counter
+from pathlib import Path
 
 import pandas as pd
 import pyarrow.dataset as ds
@@ -54,7 +53,7 @@ def main():
     ].copy()
 
     observable_keys = set(
-        zip(observable["source"], observable["event_id"])
+        zip(observable["source"], observable["event_id"], strict=False)
     )
 
     print(f"Observable rows: {len(observable):,}")
@@ -119,7 +118,7 @@ def main():
         labels = data["observable_label"]
 
         for source, event_id, label in zip(
-            sources, event_ids, labels
+            sources, event_ids, labels, strict=False
         ):
             parquet_rows += 1
 
