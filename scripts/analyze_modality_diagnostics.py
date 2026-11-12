@@ -359,6 +359,7 @@ def analyze_univariate_signal(
 
 def _feature_block(feature_name: str) -> str:
     name = feature_name.removeprefix("numeric__")
+    name = name.removeprefix("missingindicator_")
     for modality in MODALITIES:
         if name.startswith(f"{modality}_"):
             return modality
