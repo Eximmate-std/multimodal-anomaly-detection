@@ -319,6 +319,7 @@ def load_experiment_splits(
         window_name="1d" if window == "1d" else None,
     )
 
+
 def build_preprocessor(
     numeric_columns: tuple[str, ...] | list[str],
     categorical_columns: tuple[str, ...] | list[str],

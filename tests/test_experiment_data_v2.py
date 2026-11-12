@@ -60,19 +60,23 @@ def _write_stage2_dataset(root: Path) -> None:
         for split, suffix in (("train", "a"), ("validation", "b"), ("test", "c")):
             pd.DataFrame(
                 {
-                    "window_id": [f"{window}-{suffix}"], "user_id": ["u1"],
+                    "window_id": [f"{window}-{suffix}"],
+                    "user_id": ["u1"],
                     "window_start": pd.to_datetime(["2010-01-01"]),
                     "window_end": pd.to_datetime(["2010-01-01 01:00"]),
-                    "split": [split], "total_events": [5.0], "logon_events": [1.0],
-                    "history_logon_events_mean_30": [0.5], "device_events": [2.0],
-                    "history_device_events_mean_30": [1.0], "http_unique_hosts": [1.0],
-                    "email_unique_recipients": [1.0], "file_unique_names": [0.0],
+                    "split": [split],
+                    "total_events": [5.0],
+                    "logon_events": [1.0],
+                    "history_logon_events_mean_30": [0.5],
+                    "device_events": [2.0],
+                    "history_device_events_mean_30": [1.0],
+                    "http_unique_hosts": [1.0],
+                    "email_unique_recipients": [1.0],
+                    "file_unique_names": [0.0],
                     "cross_modal_transitions": [2.0],
                     "history_total_events_mean_30": [4.0],
                 }
-            ).to_parquet(
-                root / "splits" / f"{window}_{split}.parquet", index=False
-            )
+            ).to_parquet(root / "splits" / f"{window}_{split}.parquet", index=False)
 
 
 @pytest.mark.parametrize("window", WINDOWS)
