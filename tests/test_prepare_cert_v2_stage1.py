@@ -25,10 +25,7 @@ def test_chronological_cutoffs_use_ordered_unique_dates() -> None:
         start = date(2020, 1, 1)
         con.executemany(
             "INSERT INTO sample VALUES (?)",
-            [
-                (start + timedelta(days=index),)
-                for index in range(20)
-            ],
+            [(start + timedelta(days=index),) for index in range(20)],
         )
         train_end, validation_end, count = chronological_cutoffs(con, "sample")
         assert count == 20
