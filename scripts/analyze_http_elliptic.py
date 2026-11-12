@@ -103,8 +103,9 @@ def _scenario_breakdown(
     rows: list[dict[str, Any]] = []
     for scenario in ("1", "2", "3"):
         mask = positives["observable_scenarios"].fillna("").astype(str).map(
-            lambda value, scenario=scenario: scenario
-            in {part.strip() for part in value.split(",")}
+            lambda value, scenario=scenario: (
+                scenario in {part.strip() for part in value.split(",")}
+            )
         )
         subset = positives.loc[mask]
         rows.append(
