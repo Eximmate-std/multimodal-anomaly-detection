@@ -248,16 +248,24 @@ def run(args: argparse.Namespace) -> Path:
         "seeds": args.seeds,
         "include_shared": args.include_shared,
         "alert_rate": args.alert_rate,
-        "method_status": "MKMAD-inspired approximation; not a paper-faithful reproduction",
+        "method_status": (
+            "MKMAD-inspired approximation; not a paper-faithful reproduction"
+        ),
         "method_notes": [
-            "One Gaussian fuzzy similarity relation is fitted per modality using train reference rows.",
-            "For each target modality, the remaining modality relations are fused by the selected T-norm.",
-            "Published KFRAD fuzzy S/T approximation operators are adapted to modality blocks.",
-            "Reference-space lower/upper approximations are sparsified using anchor k-neighbour graphs.",
-            "Exact MKMAD granular outlier factor equations require verification against the full article.",
+            "One Gaussian fuzzy similarity relation is fitted per modality using "
+            "train reference rows.",
+            "For each target modality, the remaining modality relations are "
+            "fused by the selected T-norm.",
+            "Published KFRAD fuzzy S/T approximation operators are adapted to "
+            "modality blocks.",
+            "Reference-space lower/upper approximations are sparsified using "
+            "anchor k-neighbour graphs.",
+            "Exact MKMAD granular outlier factor equations require verification "
+            "against the full article.",
         ],
         "training_policy": (
-            "Unsupervised: labels are never passed to fit; only train rows define reference samples, "
+            "Unsupervised: labels are never passed to fit; only train rows "
+            "define reference samples, "
             "kernel bandwidths, and fuzzy neighbour graphs."
         ),
         "preprocessing": (
