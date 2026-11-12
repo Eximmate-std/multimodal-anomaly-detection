@@ -140,7 +140,6 @@ def test_event_features_are_chronological_and_capture_novelty(
         con.close()
 
 
-
 def test_optional_email_numeric_fields_can_be_absent(tmp_path: Path) -> None:
     parquet = tmp_path / "events.parquet"
     parquet_sql_path = str(parquet).replace("\\", "/").replace("'", "''")
