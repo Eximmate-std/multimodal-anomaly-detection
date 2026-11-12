@@ -221,14 +221,18 @@ def build_event_features(con: duckdb.DuckDBPyConnection, events_dir: Path) -> in
         SELECT *,
             date_diff('second', previous_event_ts, event_ts) AS inter_event_seconds,
             CASE WHEN previous_source IS NOT NULL AND previous_source <> source
+                 AND previous_event_ts < event_ts
                  THEN 1 ELSE 0 END AS is_cross_modal_transition,
             CASE WHEN previous_source='device' AND source='file'
+                 AND previous_event_ts < event_ts
                  AND date_diff('minute', previous_event_ts, event_ts) <= 60
                  THEN 1 ELSE 0 END AS is_device_to_file,
             CASE WHEN previous_source='file' AND source='http'
+                 AND previous_event_ts < event_ts
                  AND date_diff('minute', previous_event_ts, event_ts) <= 60
                  THEN 1 ELSE 0 END AS is_file_to_http,
             CASE WHEN previous_source='device' AND source='http'
+                 AND previous_event_ts < event_ts
                  AND date_diff('minute', previous_event_ts, event_ts) <= 60
                  THEN 1 ELSE 0 END AS is_device_to_http
         FROM ordered
