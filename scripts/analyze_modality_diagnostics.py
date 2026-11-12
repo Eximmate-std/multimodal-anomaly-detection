@@ -240,6 +240,7 @@ def _empirical_cdf_scores(
     left = np.searchsorted(reference, values, side="left")
     right = np.searchsorted(reference, values, side="right")
     cdf = (left + right) / (2.0 * len(reference))
+    cdf[~np.isfinite(values)] = 0.5
     return {
         "high_tail": cdf,
         "low_tail": 1.0 - cdf,
