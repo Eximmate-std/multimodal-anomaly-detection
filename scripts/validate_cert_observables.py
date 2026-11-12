@@ -79,9 +79,7 @@ def read_observables(path: Path) -> pd.DataFrame:
         bad = int(frame["expected_timestamp"].isna().sum())
         raise ValueError(f"{bad} observable timestamps could not be parsed")
 
-    if (frame["source"] == "").any() or (
-        frame["normalized_event_id"] == ""
-    ).any():
+    if (frame["source"] == "").any() or (frame["normalized_event_id"] == "").any():
         raise ValueError("Observable CSV contains empty source or event_id")
 
     keys = list(zip(frame["source"], frame["normalized_event_id"], strict=True))
@@ -165,9 +163,7 @@ def run_validation(
             """
         )
 
-        event_count = con.execute(
-            "SELECT COUNT(*) FROM cert_events"
-        ).fetchone()[0]
+        event_count = con.execute("SELECT COUNT(*) FROM cert_events").fetchone()[0]
 
         # Use an INNER JOIN for the large scan so DuckDB can build its hash
         # table from the small observable side. Complete the key universe with
