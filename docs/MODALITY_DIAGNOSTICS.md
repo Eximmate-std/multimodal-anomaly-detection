@@ -31,8 +31,11 @@ under `results/cert_r4.2/modality_diagnostics/`; do not commit these outputs.
 
 1. **Positive-day composition.** For both `observable_label` and
    `incident_label`, reports modality presence among positive and unlabelled
-   user-days, source event counts, observed modality-overlap patterns, and
-   scenario-wise modality presence. The odds ratio is descriptive, not causal.
+   user-days, source event counts, and observed modality-overlap patterns.
+   Scenario-wise modality presence is reported for `observable_label` only,
+   because `observable_scenarios` describes detailed observable matches rather
+   than every day covered by a coarse incident interval. The odds ratio is
+   descriptive, not causal.
 2. **Feature distributions.** Reports zero rates, means, quantiles, median
    differences scaled by the unlabelled IQR, and rank-biserial effect sizes.
    "Unlabelled" must not be read as "verified normal".
