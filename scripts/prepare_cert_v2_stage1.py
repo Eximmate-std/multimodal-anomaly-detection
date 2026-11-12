@@ -115,12 +115,15 @@ def prepare(
             + ", union_by_name = true)"
         )
         columns = {
-            row[0] for row in con.execute("DESCRIBE SELECT * FROM events_raw").fetchall()
+            row[0]
+            for row in con.execute("DESCRIBE SELECT * FROM events_raw").fetchall()
         }
         required = {"timestamp", "source", "event_id", "event_user", "pc"}
         missing = required - columns
         if missing:
-            raise RuntimeError(f"Events are missing required columns: {sorted(missing)}")
+            raise RuntimeError(
+                f"Events are missing required columns: {sorted(missing)}"
+            )
         total_events = con.execute("SELECT COUNT(*) FROM events_raw").fetchone()[0]
         if not total_events:
             raise RuntimeError("Input event dataset is empty.")
@@ -143,7 +146,8 @@ def prepare(
         }
         if required_obs - obs_columns:
             raise RuntimeError(
-                f"Observable mapping missing columns: {sorted(required_obs - obs_columns)}"
+                "Observable mapping missing columns: "
+                f"{sorted(required_obs - obs_columns)}"
             )
         bad_match_flags = con.execute(
             "SELECT COUNT(*) FROM observable_raw "
@@ -181,10 +185,13 @@ def prepare(
             """
         ).fetchone()
         if obs_count != unique_obs:
-            raise RuntimeError("Duplicate (source, normalized event_id) keys in mapping.")
+            raise RuntimeError(
+                "Duplicate (source, normalized event_id) keys in mapping."
+            )
         if expected_observables is not None and obs_count != expected_observables:
             raise RuntimeError(
-                f"Expected {expected_observables} observable records, found {obs_count}."
+                "Expected "
+                f"{expected_observables} observable records, found {obs_count}."
             )
 
         con.execute(
@@ -215,7 +222,8 @@ def prepare(
         interval_count = con.execute("SELECT COUNT(*) FROM intervals").fetchone()[0]
         if expected_incidents is not None and interval_count != expected_incidents:
             raise RuntimeError(
-                f"Expected {expected_incidents} incident intervals, found {interval_count}."
+                "Expected "
+                f"{expected_incidents} incident intervals, found {interval_count}."
             )
 
         event_id = normalize_id_sql("e.event_id")
@@ -273,7 +281,9 @@ def prepare(
             """
         ).fetchone()[0]
         if duplicate_source_keys:
-            raise RuntimeError("A mapped observable key matched multiple source events.")
+            raise RuntimeError(
+                "A mapped observable key matched multiple source events."
+            )
 
         metadata_mismatches = con.execute(
             """
@@ -285,7 +295,8 @@ def prepare(
             + event_id
             + """ = o.event_id_key
             WHERE (
-                lower(trim(CAST(e.event_user AS VARCHAR))) IS DISTINCT FROM o.source_user
+                lower(trim(CAST(e.event_user AS VARCHAR)))
+                    IS DISTINCT FROM o.source_user
                 OR trim(CAST(e.pc AS VARCHAR)) IS DISTINCT FROM o.source_pc
                 OR CAST(e.timestamp AS TIMESTAMP) IS DISTINCT FROM o.source_timestamp
             )
@@ -319,8 +330,10 @@ def prepare(
                 f"""
                 CREATE TEMP TABLE {relation} AS
                 SELECT
-                    md5(user_id || '|' || CAST(window_start AS VARCHAR) || '|{window_name}')
-                        AS window_id,
+                    md5(
+                        user_id || '|' || CAST(window_start AS VARCHAR)
+                        || '|{window_name}'
+                    ) AS window_id,
                     user_id,
                     window_start,
                     window_start + INTERVAL '{interval}' AS window_end,
@@ -334,7 +347,8 @@ def prepare(
                         AS after_hours_events,
                     COUNT_IF(isodow(event_ts) IN (6,7))::BIGINT AS weekend_events,
                     COUNT_IF(observable_label=1)::BIGINT AS observable_event_count,
-                    COUNT_IF(incident_overlap=1)::BIGINT AS incident_overlap_event_count,
+                    COUNT_IF(incident_overlap=1)::BIGINT
+                        AS incident_overlap_event_count,
                     MAX(observable_label)::TINYINT AS observable_label,
                     MAX(incident_overlap)::TINYINT AS incident_overlap,
                     string_agg(DISTINCT CAST(observable_scenario AS VARCHAR), ',')
@@ -346,7 +360,8 @@ def prepare(
                         for m in MODALITIES
                     )},
                     {", ".join(
-                        f"COUNT_IF(source='{m}' AND (hour(event_ts)<7 OR hour(event_ts)>=19))"
+                        f"COUNT_IF(source='{m}' AND "
+                        f"(hour(event_ts)<7 OR hour(event_ts)>=19))"
                         f"::BIGINT AS {m}_after_hours_events"
                         for m in MODALITIES
                     )}
@@ -487,23 +502,68 @@ def prepare(
             "matching_validation": matching_report,
             "temporal_splits": split_reports,
             "design_decisions": [
-                "Only active user-windows containing at least one recorded event are emitted.",
-                "No dense panel or synthetic zero-activity windows are created because eligibility and source coverage are not fully established.",
-                "observable_label=1 means at least one exact detailed observable event is present in the window.",
-                "observable_label=0 means no detailed observable event is confirmed; it is not a verified benign label.",
-                "incident_overlap=1 is a separate coarse context label and does not assert that every event is malicious.",
-                "Alternate-account observable events remain assigned to the actual event_user window; incident_user is retained only in the event mapping.",
-                "Window boundaries are fixed and aligned; each window is assigned wholly by its start date to one chronological partition.",
-                "No random stratification, oversampling, SMOTE, or label-based resampling is performed.",
+                (
+                    "Only active user-windows containing at least one recorded "
+                    "event are emitted."
+                ),
+                (
+                    "No dense panel or synthetic zero-activity windows are created "
+                    "because eligibility and source coverage are not fully established."
+                ),
+                (
+                    "observable_label=1 means at least one exact detailed "
+                    "observable event is present in the window."
+                ),
+                (
+                    "observable_label=0 means no detailed observable event is "
+                    "confirmed; it is not a verified benign label."
+                ),
+                (
+                    "incident_overlap=1 is a separate coarse context label and "
+                    "does not assert that every event is malicious."
+                ),
+                (
+                    "Alternate-account observable events remain assigned to the "
+                    "actual event_user window; incident_user is retained only "
+                    "in the event mapping."
+                ),
+                (
+                    "Window boundaries are fixed and aligned; each window is "
+                    "assigned wholly by its start date to one chronological partition."
+                ),
+                (
+                    "No random stratification, oversampling, SMOTE, or label-based "
+                    "resampling is performed."
+                ),
                 "Identifiers and all labels are metadata, never model features.",
-                "The source Parquet remains the event-level record; event maps preserve exact event-to-window-to-incident provenance for each window width.",
+                (
+                    "The source Parquet remains the event-level record; event maps "
+                    "preserve exact event-to-window-to-incident provenance for "
+                    "each window width."
+                ),
             ],
             "limitations": [
-                "Unlabelled windows are positive-unlabelled observations, not confirmed normal.",
-                "The current primary split is chronological and may still contain windows from the same incident in more than one partition.",
-                "Incident-disjoint evaluation is a separate sensitivity protocol and is not substituted for temporal deployment evaluation.",
-                "This stage creates count and temporal-activity foundations; novelty, personal-history baselines and cross-modal sequence features belong to stage 2.",
-                "LDAP and psychometric attributes are intentionally not added to these first window features.",
+                (
+                    "Unlabelled windows are positive-unlabelled observations, "
+                    "not confirmed normal."
+                ),
+                (
+                    "The current primary split is chronological and may still "
+                    "contain windows from the same incident in more than one partition."
+                ),
+                (
+                    "Incident-disjoint evaluation is a separate sensitivity "
+                    "protocol and is not substituted for temporal deployment evaluation."
+                ),
+                (
+                    "This stage creates count and temporal-activity foundations; "
+                    "novelty, personal-history baselines and cross-modal sequence "
+                    "features belong to stage 2."
+                ),
+                (
+                    "LDAP and psychometric attributes are intentionally not added "
+                    "to these first window features."
+                ),
             ],
         }
         write_json(staging / "reports" / "stage1_report.json", report)
@@ -512,7 +572,8 @@ def prepare(
             {
                 "dataset": "CERT r4.2",
                 "feature_columns_by_window": {
-                    key: value["feature_columns"] for key, value in split_reports.items()
+                    key: value["feature_columns"]
+                    for key, value in split_reports.items()
                 },
                 "metadata_columns": [
                     "window_id", "user_id", "window_start", "window_end", "split",
