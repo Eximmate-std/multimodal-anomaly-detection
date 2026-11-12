@@ -103,7 +103,8 @@ def _scenario_breakdown(
     rows: list[dict[str, Any]] = []
     for scenario in ("1", "2", "3"):
         mask = positives["observable_scenarios"].fillna("").astype(str).map(
-            lambda value: scenario in {part.strip() for part in value.split(",")}
+            lambda value, scenario=scenario: scenario
+            in {part.strip() for part in value.split(",")}
         )
         subset = positives.loc[mask]
         rows.append(
@@ -349,9 +350,11 @@ def run(args: argparse.Namespace) -> Path:
             "Elliptic Envelope is fitted without target labels.",
             "The validation-derived scalar threshold is applied unchanged to test.",
             "Exact top-k uses stable score ranking and ceil(n * alert_rate).",
-            "Scenario and incident metadata are exported only for post-hoc analysis and never enter model inputs.",
+            "Scenario and incident metadata are exported only for post-hoc analysis "
+            "and never enter model inputs.",
             "Unlabeled windows are not asserted to be benign.",
-            "Mann-Whitney p-values are uncorrected exploratory diagnostics, not confirmatory inference.",
+            "Mann-Whitney p-values are uncorrected exploratory diagnostics, "
+            "not confirmatory inference.",
         ],
         "records": run_records,
     }
