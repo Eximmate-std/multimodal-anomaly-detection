@@ -72,6 +72,16 @@ def feature_names() -> list[str]:
         "file_to_http_transitions",
         "device_to_http_transitions",
         "cross_modal_transitions",
+        "logon_login_events",
+        "logon_logoff_events",
+        "device_connect_events",
+        "device_disconnect_events",
+        "http_unique_urls",
+        "email_mean_size",
+        "email_max_size",
+        "email_total_size",
+        "email_attachments_sum",
+        "file_unique_names",
     ]
     for modality in MODALITIES:
         names.extend(
@@ -270,9 +280,20 @@ def aggregate_window_sql(window_name: str, interval: str) -> str:
             count_if(is_file_to_http=1)::BIGINT AS file_to_http_transitions,
             count_if(is_device_to_http=1)::BIGINT AS device_to_http_transitions,
             count_if(is_cross_modal_transition=1)::BIGINT AS cross_modal_transitions,
+            count_if(source='logon' AND activity LIKE '%logon%')::BIGINT
+                AS logon_login_events,
+            count_if(source='logon' AND activity LIKE '%logoff%')::BIGINT
+                AS logon_logoff_events,
+            count_if(source='device' AND activity LIKE '%connect%'
+                     AND activity NOT LIKE '%disconnect%')::BIGINT
+                AS device_connect_events,
+            count_if(source='device' AND activity LIKE '%disconnect%')::BIGINT
+                AS device_disconnect_events,
             {modality_counts},
             count(DISTINCT host) FILTER (WHERE source='http')::BIGINT
                 AS http_unique_hosts,
+            count(DISTINCT full_url) FILTER (WHERE source='http')::BIGINT
+                AS http_unique_urls,
             count_if(source='http' AND is_new_host=1)::BIGINT
                 AS http_new_host_events,
             count(DISTINCT extension) FILTER (WHERE source='file')::BIGINT
@@ -282,7 +303,14 @@ def aggregate_window_sql(window_name: str, interval: str) -> str:
             count(DISTINCT recipients) FILTER (WHERE source='email')::BIGINT
                 AS email_unique_recipients,
             count_if(source='email' AND is_new_recipient=1)::BIGINT
-                AS email_new_recipient_events
+                AS email_new_recipient_events,
+            avg(email_size) FILTER (WHERE source='email') AS email_mean_size,
+            max(email_size) FILTER (WHERE source='email') AS email_max_size,
+            sum(email_size) FILTER (WHERE source='email') AS email_total_size,
+            sum(email_attachments) FILTER (WHERE source='email')
+                AS email_attachments_sum,
+            count(DISTINCT file_name) FILTER (WHERE source='file')::BIGINT
+                AS file_unique_names
         FROM (
             SELECT *, time_bucket(INTERVAL '{interval}', event_ts) AS window_start
             FROM event_features
