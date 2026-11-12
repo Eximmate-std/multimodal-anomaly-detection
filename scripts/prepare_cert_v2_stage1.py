@@ -331,9 +331,17 @@ def prepare(
         total_window_rows: dict[str, int] = {}
         for window_name, interval in WINDOWS.items():
             relation = f"windows_{window_name}"
-            con.execute(  # fmt: skip
-                f"""
-                CREATE TEMP TABLE {relation} AS
+            modality_count_sql = ", ".join(
+                f"COUNT_IF(source='{m}')::BIGINT AS {m}_events"
+                for m in MODALITIES
+            )
+            modality_after_hours_sql = ", ".join(
+                f"COUNT_IF(source='{m}' AND "
+                f"(hour(event_ts)<7 OR hour(event_ts)>=19))"
+                f"::BIGINT AS {m}_after_hours_events"
+                for m in MODALITIES
+            )
+            window_sql = f"""
                 SELECT
                     md5(
                         user_id || '|' || CAST(window_start AS VARCHAR)
@@ -360,20 +368,8 @@ def prepare(
                         FILTER (WHERE observable_label=1) AS observable_scenarios,
                     string_agg(DISTINCT incident_id, ',')
                         FILTER (WHERE observable_label=1) AS observable_incident_ids,
-                    {
-                        ", ".join(
-                            f"COUNT_IF(source='{m}')::BIGINT AS {m}_events"
-                            for m in MODALITIES
-                        )
-                    },
-                    {
-                        ", ".join(
-                            f"COUNT_IF(source='{m}' AND "
-                            f"(hour(event_ts)<7 OR hour(event_ts)>=19))"
-                            f"::BIGINT AS {m}_after_hours_events"
-                            for m in MODALITIES
-                        )
-                    }
+                    {modality_count_sql},
+                    {modality_after_hours_sql}
                 FROM (
                     SELECT *,
                         time_bucket(INTERVAL '{interval}', event_ts) AS window_start
@@ -381,7 +377,7 @@ def prepare(
                 )
                 GROUP BY user_id, window_start
                 """
-            )
+            con.execute(window_sql)
             rows = con.execute(f"SELECT COUNT(*) FROM {relation}").fetchone()[0]
             total_window_rows[window_name] = rows
             feature_columns = [
