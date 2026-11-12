@@ -16,8 +16,14 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 SplitName = Literal["train", "validation", "test"]
 TargetName = Literal["observable_label", "incident_label"]
 FeatureSet = Literal[
-    "multimodal", "multimodal_no_ldap", "shared", "logon", "device", "http",
-    "email", "file",
+    "multimodal",
+    "multimodal_no_ldap",
+    "shared",
+    "logon",
+    "device",
+    "http",
+    "email",
+    "file",
 ]
 
 SPLIT_NAMES: tuple[SplitName, ...] = ("train", "validation", "test")
@@ -100,7 +106,8 @@ def _select_features(
         selected_categorical = []
     elif feature_set == "shared":
         selected_numeric = [
-            name for name in numeric
+            name
+            for name in numeric
             if not name.startswith(tuple(f"{m}_" for m in MODALITIES))
         ]
         selected_categorical = categorical if include_ldap else []
