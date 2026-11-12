@@ -25,9 +25,7 @@ def test_validation_threshold_and_metrics_use_expected_alert_budget() -> None:
 
 
 def test_metrics_handle_no_positive_labels() -> None:
-    result = evaluate_ranking(
-        np.zeros(10, dtype=np.int8), np.arange(10, dtype=float)
-    )
+    result = evaluate_ranking(np.zeros(10, dtype=np.int8), np.arange(10, dtype=float))
     assert np.isnan(result["average_precision"])
     assert np.isnan(result["roc_auc"])
     assert result["top_k_recall"] == 0.0
