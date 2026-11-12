@@ -145,8 +145,16 @@ def build_event_features(con: duckdb.DuckDBPyConnection, events_dir: Path) -> in
 
     # All novelty flags are based on first appearance in the observed past.
     # No target, incident, scenario or LDAP columns are read into this feature view.
+    email_size_expression = (
+        "try_cast(size AS DOUBLE)" if "size" in columns else "NULL::DOUBLE"
+    )
+    email_attachments_expression = (
+        "try_cast(attachments AS DOUBLE)"
+        if "attachments" in columns
+        else "NULL::DOUBLE"
+    )
     con.execute(
-        """
+        f"""
         CREATE TEMP TABLE event_features AS
         WITH base AS (
             SELECT
@@ -170,6 +178,10 @@ def build_event_features(con: duckdb.DuckDBPyConnection, events_dir: Path) -> in
                     coalesce(CAST(cc AS VARCHAR), '') || '|' ||
                     coalesce(CAST(bcc AS VARCHAR), '')
                 ), '||')) AS recipients,
+                lower(nullif(trim(CAST(url AS VARCHAR)), '')) AS full_url,
+                {email_size_expression} AS email_size,
+                {email_attachments_expression} AS email_attachments,
+                nullif(trim(CAST(filename AS VARCHAR)), '') AS file_name,
                 CAST(event_id AS VARCHAR) AS event_id
             FROM raw_events
             WHERE timestamp IS NOT NULL
@@ -300,14 +312,13 @@ def aggregate_window_sql(window_name: str, interval: str) -> str:
             count_if(is_device_file_http_sequence=1)::BIGINT
                 AS device_file_http_sequences,
             count_if(is_cross_modal_transition=1)::BIGINT AS cross_modal_transitions,
-            count_if(source='logon' AND activity LIKE '%logon%')::BIGINT
+            count_if(source='logon' AND activity='logon')::BIGINT
                 AS logon_login_events,
-            count_if(source='logon' AND activity LIKE '%logoff%')::BIGINT
+            count_if(source='logon' AND activity='logoff')::BIGINT
                 AS logon_logoff_events,
-            count_if(source='device' AND activity LIKE '%connect%'
-                     AND activity NOT LIKE '%disconnect%')::BIGINT
+            count_if(source='device' AND activity='connect')::BIGINT
                 AS device_connect_events,
-            count_if(source='device' AND activity LIKE '%disconnect%')::BIGINT
+            count_if(source='device' AND activity='disconnect')::BIGINT
                 AS device_disconnect_events,
             {modality_counts},
             count(DISTINCT host) FILTER (WHERE source='http')::BIGINT
@@ -583,6 +594,7 @@ def prepare(
                     "first-seen user PC, activity, HTTP host, file extension and email recipient features",  # noqa: E501
                     "5/15/60-minute rolling event intensity",
                     "adjacent cross-modal transitions with a maximum 60-minute gap for selected paths",  # noqa: E501
+                    "logon/device action counts, HTTP URL diversity, email size/attachments and file-name diversity",  # noqa: E501
                     "past-only rolling user baselines over 30 preceding active windows",
                     "inter-event gap statistics",
                 ],
