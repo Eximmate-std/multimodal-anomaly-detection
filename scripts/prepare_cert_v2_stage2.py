@@ -325,9 +325,7 @@ def aggregate_window_sql(window_name: str, interval: str) -> str:
     """
 
 
-def add_past_only_history(
-    con: duckdb.DuckDBPyConnection, window_name: str
-) -> None:
+def add_past_only_history(con: duckdb.DuckDBPyConnection, window_name: str) -> None:
     fields = []
     for name in HISTORY_FEATURES:
         mean = f"history_{name}_mean_30"
@@ -393,9 +391,7 @@ def prepare(
     if not stage1_dir.exists():
         raise FileNotFoundError(stage1_dir)
     if output_dir.exists() and not overwrite:
-        raise FileExistsError(
-            f"{output_dir} exists; pass --overwrite to replace it."
-        )
+        raise FileExistsError(f"{output_dir} exists; pass --overwrite to replace it.")
 
     staging = output_dir.with_name(output_dir.name + ".building")
     if staging.exists():
@@ -430,9 +426,7 @@ def prepare(
                 + parquet_list(split_files[name])
                 + ", union_by_name=true)"
             )
-            con.execute(
-                aggregate_window_sql(name, WINDOWS[name])
-            )
+            con.execute(aggregate_window_sql(name, WINDOWS[name]))
             add_past_only_history(con, name)
 
             # Stage 1 split membership is authoritative and is not recomputed.
@@ -447,9 +441,7 @@ def prepare(
             expected = con.execute(
                 f"SELECT COUNT(*) FROM stage1_splits_{name}"
             ).fetchone()[0]
-            actual = con.execute(
-                f"SELECT COUNT(*) FROM final_{name}"
-            ).fetchone()[0]
+            actual = con.execute(f"SELECT COUNT(*) FROM final_{name}").fetchone()[0]
             if actual != expected:
                 raise RuntimeError(
                     f"{name}: feature/split row mismatch ({actual} != {expected})."
