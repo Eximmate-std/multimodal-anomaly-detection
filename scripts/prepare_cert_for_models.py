@@ -714,11 +714,6 @@ def prepare_dataset(
                 f"Expected {expected_observables:,} observable records for this "
                 f"CERT release, found {observable_count:,}."
             )
-        if expected_incidents is not None and interval_count != expected_incidents:
-            raise RuntimeError(
-                f"Expected {expected_incidents} incident intervals, "
-                f"found {interval_count}."
-            )
         if expected_incidents is not None and incident_count != expected_incidents:
             raise RuntimeError(
                 f"Expected {expected_incidents} incident detail files, "
@@ -749,6 +744,11 @@ def prepare_dataset(
         interval_count = con.execute(
             "SELECT COUNT(*) FROM incident_intervals"
         ).fetchone()[0]
+        if expected_incidents is not None and interval_count != expected_incidents:
+            raise RuntimeError(
+                f"Expected {expected_incidents} incident intervals, "
+                f"found {interval_count}."
+            )
         invalid_intervals = con.execute(
             """
             SELECT COUNT(*) FROM incident_intervals
