@@ -135,14 +135,20 @@ def prepare(
         )
         obs_columns = {
             row[0]
-            for row in con.execute(
-                "DESCRIBE SELECT * FROM observable_raw"
-            ).fetchall()
+            for row in con.execute("DESCRIBE SELECT * FROM observable_raw").fetchall()
         }
         required_obs = {
-            "source", "event_id", "matched", "scenario", "incident_user",
-            "detail_file", "detail_line", "detail_user", "source_user",
-            "source_pc", "source_timestamp",
+            "source",
+            "event_id",
+            "matched",
+            "scenario",
+            "incident_user",
+            "detail_file",
+            "detail_line",
+            "detail_user",
+            "source_user",
+            "source_pc",
+            "source_timestamp",
         }
         if required_obs - obs_columns:
             raise RuntimeError(
@@ -150,8 +156,7 @@ def prepare(
                 f"{sorted(required_obs - obs_columns)}"
             )
         bad_match_flags = con.execute(
-            "SELECT COUNT(*) FROM observable_raw "
-            "WHERE lower(trim(matched)) <> 'true'"
+            "SELECT COUNT(*) FROM observable_raw WHERE lower(trim(matched)) <> 'true'"
         ).fetchone()[0]
         if bad_match_flags:
             raise RuntimeError(f"Found {bad_match_flags} non-matched mapping rows.")
@@ -355,16 +360,20 @@ def prepare(
                         FILTER (WHERE observable_label=1) AS observable_scenarios,
                     string_agg(DISTINCT incident_id, ',')
                         FILTER (WHERE observable_label=1) AS observable_incident_ids,
-                    {", ".join(
-                        f"COUNT_IF(source='{m}')::BIGINT AS {m}_events"
-                        for m in MODALITIES
-                    )},
-                    {", ".join(
-                        f"COUNT_IF(source='{m}' AND "
-                        f"(hour(event_ts)<7 OR hour(event_ts)>=19))"
-                        f"::BIGINT AS {m}_after_hours_events"
-                        for m in MODALITIES
-                    )}
+                    {
+                        ", ".join(
+                            f"COUNT_IF(source='{m}')::BIGINT AS {m}_events"
+                            for m in MODALITIES
+                        )
+                    },
+                    {
+                        ", ".join(
+                            f"COUNT_IF(source='{m}' AND "
+                            f"(hour(event_ts)<7 OR hour(event_ts)>=19))"
+                            f"::BIGINT AS {m}_after_hours_events"
+                            for m in MODALITIES
+                        )
+                    }
                 FROM (
                     SELECT *,
                         time_bucket(INTERVAL '{interval}', event_ts) AS window_start
@@ -376,9 +385,13 @@ def prepare(
             rows = con.execute(f"SELECT COUNT(*) FROM {relation}").fetchone()[0]
             total_window_rows[window_name] = rows
             feature_columns = [
-                "total_events", "active_modalities", "distinct_pcs",
-                "distinct_event_timestamps", "activity_span_seconds",
-                "after_hours_events", "weekend_events",
+                "total_events",
+                "active_modalities",
+                "distinct_pcs",
+                "distinct_event_timestamps",
+                "activity_span_seconds",
+                "after_hours_events",
+                "weekend_events",
                 *[f"{m}_events" for m in MODALITIES],
                 *[f"{m}_after_hours_events" for m in MODALITIES],
             ]
@@ -398,8 +411,10 @@ def prepare(
                 + " (FORMAT PARQUET, COMPRESSION ZSTD)"
             )
 
-            window_event_map = staging / "labels" / (
-                f"observable_window_event_map_{window_name}.parquet"
+            window_event_map = (
+                staging
+                / "labels"
+                / (f"observable_window_event_map_{window_name}.parquet")
             )
             con.execute(
                 f"""
@@ -464,12 +479,14 @@ def prepare(
                 "validation_end_date": str(validation_end),
                 "splits": [
                     {
-                        "split": row[0], "rows": row[1],
+                        "split": row[0],
+                        "rows": row[1],
                         "observable_positive_windows": row[2],
                         "observable_prevalence": row[3],
                         "incident_overlap_windows": row[4],
                         "incident_overlap_prevalence": row[5],
-                        "min_window": str(row[6]), "max_window": str(row[7]),
+                        "min_window": str(row[6]),
+                        "max_window": str(row[7]),
                     }
                     for row in stats
                 ],
@@ -495,9 +512,11 @@ def prepare(
         report = {
             "dataset": "CERT r4.2",
             "version": "model_ready_v2_stage1",
-            "analysis_units": ["user × fixed 1-hour window",
-                              "user × fixed 4-hour window",
-                              "user × fixed 1-day window"],
+            "analysis_units": [
+                "user × fixed 1-hour window",
+                "user × fixed 4-hour window",
+                "user × fixed 1-day window",
+            ],
             "window_rows": total_window_rows,
             "matching_validation": matching_report,
             "temporal_splits": split_reports,
@@ -577,9 +596,16 @@ def prepare(
                     for key, value in split_reports.items()
                 },
                 "metadata_columns": [
-                    "window_id", "user_id", "window_start", "window_end", "split",
-                    "observable_label", "incident_overlap", "observable_event_count",
-                    "incident_overlap_event_count", "observable_scenarios",
+                    "window_id",
+                    "user_id",
+                    "window_start",
+                    "window_end",
+                    "split",
+                    "observable_label",
+                    "incident_overlap",
+                    "observable_event_count",
+                    "incident_overlap_event_count",
+                    "observable_scenarios",
                     "observable_incident_ids",
                 ],
                 "forbidden_as_model_inputs": [
@@ -602,8 +628,10 @@ def prepare(
                 "source_event_rows": total_events,
                 "window_rows": total_window_rows,
                 "outputs": [
-                    "features/user_1h.parquet", "features/user_4h.parquet",
-                    "features/user_1d.parquet", "features/feature_columns.json",
+                    "features/user_1h.parquet",
+                    "features/user_4h.parquet",
+                    "features/user_1d.parquet",
+                    "features/feature_columns.json",
                     "labels/observable_event_map.parquet",
                     "labels/observable_window_event_map_{1h,4h,1d}.parquet",
                     "labels/window_labels_1h.parquet",
