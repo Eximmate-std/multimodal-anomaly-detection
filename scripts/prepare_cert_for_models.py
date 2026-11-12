@@ -714,6 +714,11 @@ def prepare_dataset(
                 f"Expected {expected_observables:,} observable records for this "
                 f"CERT release, found {observable_count:,}."
             )
+        if expected_incidents is not None and interval_count != expected_incidents:
+            raise RuntimeError(
+                f"Expected {expected_incidents} incident intervals, "
+                f"found {interval_count}."
+            )
         if expected_incidents is not None and incident_count != expected_incidents:
             raise RuntimeError(
                 f"Expected {expected_incidents} incident detail files, "
@@ -726,9 +731,9 @@ def prepare_dataset(
             CREATE TEMP TABLE incident_intervals AS
             SELECT
                 lower(trim(CAST(user AS VARCHAR))) AS user_key,
-                try_strptime(trim(CAST(start AS VARCHAR)), '%m/%d/%Y %H:%M:%S')
+                try_strptime(trim(CAST("start" AS VARCHAR)), '%m/%d/%Y %H:%M:%S')
                     AS start_ts,
-                try_strptime(trim(CAST(end AS VARCHAR)), '%m/%d/%Y %H:%M:%S')
+                try_strptime(trim(CAST("end" AS VARCHAR)), '%m/%d/%Y %H:%M:%S')
                     AS end_ts,
                 try_cast(scenario AS INTEGER) AS scenario
             FROM read_csv_auto(
@@ -879,6 +884,8 @@ def prepare_dataset(
                             WHEN m.source_user_mismatches > 0
                                 THEN 'source_user_mismatch'
                             WHEN m.source_pc_mismatches > 0 THEN 'source_pc_mismatch'
+                            WHEN o.source_timestamp_value IS NULL
+                                THEN 'source_timestamp_parse_error'
                             WHEN m.source_timestamp_mismatches > 0
                                 THEN 'source_timestamp_mismatch'
                             ELSE 'unknown'
@@ -892,6 +899,7 @@ def prepare_dataset(
                        OR m.source_user_mismatches > 0
                        OR m.source_pc_mismatches > 0
                        OR m.source_timestamp_mismatches > 0
+                       OR o.source_timestamp_value IS NULL
                 ) TO """
                 + quote_sql(reports_dir / "matching_exceptions.csv")
                 + " (HEADER, DELIMITER ',')"
