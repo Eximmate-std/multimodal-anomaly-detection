@@ -1,6 +1,5 @@
 """Classical anomaly detectors, kernels, and fusion methods."""
 
-from mad.models.mkmad import MKMADInspiredDetector
 from mad.models.classical import (
     DetectorSpec,
     ModelName,
@@ -8,6 +7,7 @@ from mad.models.classical import (
     deterministic_subsample,
     make_detector,
 )
+from mad.models.mkmad import MKMADInspiredDetector
 
 __all__ = [
     "MKMADInspiredDetector",
