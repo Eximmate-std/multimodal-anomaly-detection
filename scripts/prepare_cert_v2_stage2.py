@@ -71,6 +71,7 @@ def feature_names() -> list[str]:
         "device_to_file_transitions",
         "file_to_http_transitions",
         "device_to_http_transitions",
+        "device_file_http_sequences",
         "cross_modal_transitions",
         "logon_login_events",
         "logon_logoff_events",
@@ -177,23 +178,24 @@ def build_event_features(con: duckdb.DuckDBPyConnection, events_dir: Path) -> in
         ),
         first_seen AS (
             SELECT *,
-                CASE WHEN pc IS NOT NULL AND row_number() OVER (
-                    PARTITION BY user_id, pc ORDER BY event_ts, event_id
-                ) = 1 THEN 1 ELSE 0 END AS is_new_pc,
-                CASE WHEN activity IS NOT NULL AND row_number() OVER (
-                    PARTITION BY user_id, source, activity ORDER BY event_ts, event_id
-                ) = 1 THEN 1 ELSE 0 END AS is_new_activity,
-                CASE WHEN source='http' AND host IS NOT NULL AND row_number() OVER (
-                    PARTITION BY user_id, host ORDER BY event_ts, event_id
-                ) = 1 THEN 1 ELSE 0 END AS is_new_host,
+                CASE WHEN pc IS NOT NULL AND event_ts = min(event_ts) OVER (
+                    PARTITION BY user_id, pc
+                ) THEN 1 ELSE 0 END AS is_new_pc,
+                CASE WHEN activity IS NOT NULL AND event_ts = min(event_ts) OVER (
+                    PARTITION BY user_id, source, activity
+                ) THEN 1 ELSE 0 END AS is_new_activity,
+                CASE WHEN source='http' AND host IS NOT NULL
+                     AND event_ts = min(event_ts) OVER (
+                         PARTITION BY user_id, host
+                     ) THEN 1 ELSE 0 END AS is_new_host,
                 CASE WHEN source='file' AND extension IS NOT NULL
-                     AND row_number() OVER (
-                    PARTITION BY user_id, extension ORDER BY event_ts, event_id
-                ) = 1 THEN 1 ELSE 0 END AS is_new_extension,
+                     AND event_ts = min(event_ts) OVER (
+                         PARTITION BY user_id, extension
+                     ) THEN 1 ELSE 0 END AS is_new_extension,
                 CASE WHEN source='email' AND recipients IS NOT NULL
-                     AND row_number() OVER (
-                    PARTITION BY user_id, recipients ORDER BY event_ts, event_id
-                ) = 1 THEN 1 ELSE 0 END AS is_new_recipient
+                     AND event_ts = min(event_ts) OVER (
+                         PARTITION BY user_id, recipients
+                     ) THEN 1 ELSE 0 END AS is_new_recipient
             FROM base
         ),
         ordered AS (
@@ -204,6 +206,12 @@ def build_event_features(con: duckdb.DuckDBPyConnection, events_dir: Path) -> in
                 lag(event_ts) OVER (
                     PARTITION BY user_id ORDER BY event_ts, source, event_id
                 ) AS previous_event_ts,
+                lag(source, 2) OVER (
+                    PARTITION BY user_id ORDER BY event_ts, source, event_id
+                ) AS previous_source_2,
+                lag(event_ts, 2) OVER (
+                    PARTITION BY user_id ORDER BY event_ts, source, event_id
+                ) AS previous_event_ts_2,
                 count(*) OVER (
                     PARTITION BY user_id ORDER BY event_ts
                     RANGE BETWEEN INTERVAL 5 MINUTE PRECEDING AND CURRENT ROW
@@ -234,7 +242,12 @@ def build_event_features(con: duckdb.DuckDBPyConnection, events_dir: Path) -> in
             CASE WHEN previous_source='device' AND source='http'
                  AND previous_event_ts < event_ts
                  AND date_diff('minute', previous_event_ts, event_ts) <= 60
-                 THEN 1 ELSE 0 END AS is_device_to_http
+                 THEN 1 ELSE 0 END AS is_device_to_http,
+            CASE WHEN previous_source_2='device' AND previous_source='file'
+                 AND source='http' AND previous_event_ts_2 < previous_event_ts
+                 AND previous_event_ts < event_ts
+                 AND date_diff('minute', previous_event_ts_2, event_ts) <= 60
+                 THEN 1 ELSE 0 END AS is_device_file_http_sequence
         FROM ordered
         """
     )
@@ -285,6 +298,8 @@ def aggregate_window_sql(window_name: str, interval: str) -> str:
             count_if(is_device_to_file=1)::BIGINT AS device_to_file_transitions,
             count_if(is_file_to_http=1)::BIGINT AS file_to_http_transitions,
             count_if(is_device_to_http=1)::BIGINT AS device_to_http_transitions,
+            count_if(is_device_file_http_sequence=1)::BIGINT
+                AS device_file_http_sequences,
             count_if(is_cross_modal_transition=1)::BIGINT AS cross_modal_transitions,
             count_if(source='logon' AND activity LIKE '%logon%')::BIGINT
                 AS logon_login_events,
