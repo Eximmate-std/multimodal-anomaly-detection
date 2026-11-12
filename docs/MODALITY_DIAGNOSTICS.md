@@ -24,7 +24,10 @@ uv run python scripts/analyze_modality_diagnostics.py `
 ```
 
 The script reads `features/user_day.parquet`, `features/feature_columns.json`,
-and the existing train/validation/test partitions. Results are written locally
+and the existing train/validation/test partitions. Exploratory composition and
+feature-distribution summaries use train plus validation; the univariate screen
+uses train-fitted empirical CDFs and validation labels. Test is reserved for the
+final locked comparison. Results are written locally
 under `results/cert_r4.2/modality_diagnostics/`; do not commit these outputs.
 
 ## Four diagnostic blocks
@@ -34,18 +37,17 @@ under `results/cert_r4.2/modality_diagnostics/`; do not commit these outputs.
    user-days, source event counts, and observed modality-overlap patterns.
    Scenario-wise modality presence is reported for `observable_label` only,
    because `observable_scenarios` describes detailed observable matches rather
-   than every day covered by a coarse incident interval. The odds ratio is
-   descriptive, not causal.
+   than every day covered by a coarse incident interval. These summaries use
+   train plus validation only. The odds ratio is descriptive, not causal.
 2. **Feature distributions.** Reports zero rates, means, quantiles, median
    differences scaled by the unlabelled IQR, and rank-biserial effect sizes.
    "Unlabelled" must not be read as "verified normal".
 3. **Univariate signal screen.** For each numeric feature, derives empirical
    upper-tail, lower-tail, and two-sided scores from the training partition
-   only, then reports validation/test AP, ROC-AUC, and top-k metrics. Modality
+   only, then reports validation AP, ROC-AUC, and top-k metrics. Modality
    presence/absence indicators are screened separately. This is a ranking
    diagnostic, not a substitute for retraining multivariate models on genuine
-   feature ablations. The test results must not be used to select features or
-   directions.
+   feature ablations. The test partition is not used in this exploratory screen.
 4. **Early-fusion geometry.** Reports modality block sizes, each block's
    contribution to sampled squared Euclidean distances after the existing
    train-only standardization, highly correlated feature pairs, block-level
