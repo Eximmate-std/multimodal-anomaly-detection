@@ -332,8 +332,7 @@ def prepare(
         for window_name, interval in WINDOWS.items():
             relation = f"windows_{window_name}"
             modality_count_sql = ", ".join(
-                f"COUNT_IF(source='{m}')::BIGINT AS {m}_events"
-                for m in MODALITIES
+                f"COUNT_IF(source='{m}')::BIGINT AS {m}_events" for m in MODALITIES
             )
             modality_after_hours_sql = ", ".join(
                 f"COUNT_IF(source='{m}' AND "
