@@ -255,6 +255,7 @@ def build_event_features(con: duckdb.DuckDBPyConnection, events_dir: Path) -> in
 
 
 def aggregate_window_sql(window_name: str, interval: str) -> str:
+    window_hours = {"1h": 1.0, "4h": 4.0, "1d": 24.0}[window_name]
     modality_counts = ",\n".join(
         f"count_if(source='{m}')::BIGINT AS {m}_events,\n"
         f"count_if(source='{m}' AND (hour(event_ts)<7 OR hour(event_ts)>=19))"
@@ -281,7 +282,7 @@ def aggregate_window_sql(window_name: str, interval: str) -> str:
             count_if(hour(event_ts)<7 OR hour(event_ts)>=19)::BIGINT
                 AS after_hours_events,
             count_if(isodow(event_ts) IN (6,7))::BIGINT AS weekend_events,
-            count(*) / {1.0 if window_name == '1h' else 4.0 if window_name == '4h' else 24.0}
+            count(*) / {window_hours}
                 AS events_per_window_hour,
             avg(inter_event_seconds) AS mean_inter_event_seconds,
             stddev_samp(inter_event_seconds) AS std_inter_event_seconds,
