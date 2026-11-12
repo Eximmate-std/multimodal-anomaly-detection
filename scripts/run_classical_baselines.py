@@ -185,9 +185,7 @@ def run(args: argparse.Namespace) -> Path:
                                     )
                                 ),
                                 "test_recall_at_validation_threshold": (
-                                    result["test"].get(
-                                        "threshold_recall", float("nan")
-                                    )
+                                    result["test"].get("threshold_recall", float("nan"))
                                 ),
                                 "test_alert_fraction": result["test"].get(
                                     "alert_fraction", float("nan")
@@ -214,7 +212,6 @@ def run(args: argparse.Namespace) -> Path:
                         )
                         print(f"[baselines] FAILED {record}", flush=True)
                     run_records.append(record)
-    
 
     timestamp = datetime.now(UTC).isoformat()
     summary_path = output_dir / "classical_baselines_summary.csv"
@@ -276,9 +273,7 @@ def parse_args() -> argparse.Namespace:
         choices=("observable_label", "incident_label"),
         default=["observable_label"],
     )
-    parser.add_argument(
-        "--feature-sets", nargs="+", default=list(DEFAULT_FEATURE_SETS)
-    )
+    parser.add_argument("--feature-sets", nargs="+", default=list(DEFAULT_FEATURE_SETS))
     parser.add_argument(
         "--models", nargs="+", choices=MODEL_NAMES, default=list(MODEL_NAMES)
     )
