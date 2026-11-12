@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import argparse
@@ -925,13 +924,13 @@ def profile_source(
         reader = csv.reader(file)
         next(reader, None)
 
-        for line_number, row in enumerate(reader, start=2):
+        for _line_number, row in enumerate(reader, start=2):
             profile.rows += 1
 
             if len(row) != len(header):
                 profile.malformed_rows += 1
 
-            def value_at(index: int) -> str:
+            def value_at(index: int, row: list[str] = row) -> str:
                 if index is None or index >= len(row):
                     return ""
 
@@ -1807,7 +1806,7 @@ if __name__ == "__main__":
             "\nAudit interrupted by user.",
             file=sys.stderr,
         )
-        raise SystemExit(130)
+        raise SystemExit(130) from None
 
     except Exception as error:
         print(
