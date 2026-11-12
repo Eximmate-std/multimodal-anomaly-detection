@@ -202,8 +202,8 @@ def run(args: argparse.Namespace) -> Path:
                                 "test_precision_at_validation_threshold": result[
                                     "test"
                                 ].get("threshold_precision"),
-                                "test_recall_at_validation_threshold": result["test"].get(
-                                    "threshold_recall"
+                                "test_recall_at_validation_threshold": (
+                                    result["test"].get("threshold_recall")
                                 ),
                                 "test_alert_fraction": result["test"].get(
                                     "alert_fraction"

@@ -192,8 +192,10 @@ def run(args: argparse.Namespace) -> Path:
                                     "validation_ap": result["validation"][
                                         "average_precision"
                                     ],
-                                    "validation_alert_fraction": result["validation"].get(
-                                        "alert_fraction", float("nan")
+                                    "validation_alert_fraction": (
+                                        result["validation"].get(
+                                            "alert_fraction", float("nan")
+                                        )
                                     ),
                                     "validation_top_k_precision": result["validation"][
                                         "top_k_precision"
@@ -225,7 +227,7 @@ def run(args: argparse.Namespace) -> Path:
                                     "test_prevalence": result["test"]["prevalence"],
                                 }
                             )
-                        except Exception as exc:  # Keep failures in the experiment ledger.
+                        except Exception as exc:  # Keep failed runs.
                             record.update({"status": "failed", "error": repr(exc)})
                             rows.append(
                                 {
