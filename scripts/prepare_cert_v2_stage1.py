@@ -360,16 +360,20 @@ def prepare(
                         FILTER (WHERE observable_label=1) AS observable_scenarios,
                     string_agg(DISTINCT incident_id, ',')
                         FILTER (WHERE observable_label=1) AS observable_incident_ids,
-                    {", ".join(
-                        f"COUNT_IF(source='{m}')::BIGINT AS {m}_events"
-                        for m in MODALITIES
-                    )},
-                    {", ".join(
-                        f"COUNT_IF(source='{m}' AND "
-                        f"(hour(event_ts)<7 OR hour(event_ts)>=19))"
-                        f"::BIGINT AS {m}_after_hours_events"
-                        for m in MODALITIES
-                    )}
+                    {
+                        ", ".join(
+                            f"COUNT_IF(source='{m}')::BIGINT AS {m}_events"
+                            for m in MODALITIES
+                        )
+                    },
+                    {
+                        ", ".join(
+                            f"COUNT_IF(source='{m}' AND "
+                            f"(hour(event_ts)<7 OR hour(event_ts)>=19))"
+                            f"::BIGINT AS {m}_after_hours_events"
+                            for m in MODALITIES
+                        )
+                    }
                 FROM (
                     SELECT *,
                         time_bucket(INTERVAL '{interval}', event_ts) AS window_start
