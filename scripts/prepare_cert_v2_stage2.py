@@ -57,7 +57,7 @@ def feature_names() -> list[str]:
         "activity_span_seconds",
         "after_hours_events",
         "weekend_events",
-        "events_per_active_hour",
+        "events_per_window_hour",
         "mean_inter_event_seconds",
         "std_inter_event_seconds",
         "min_inter_event_seconds",
@@ -281,10 +281,8 @@ def aggregate_window_sql(window_name: str, interval: str) -> str:
             count_if(hour(event_ts)<7 OR hour(event_ts)>=19)::BIGINT
                 AS after_hours_events,
             count_if(isodow(event_ts) IN (6,7))::BIGINT AS weekend_events,
-            count(*) / greatest(
-                date_diff('second', min(event_ts), max(event_ts)) / 3600.0,
-                1.0 / 60.0
-            ) AS events_per_active_hour,
+            count(*) / {1.0 if window_name == '1h' else 4.0 if window_name == '4h' else 24.0}
+                AS events_per_window_hour,
             avg(inter_event_seconds) AS mean_inter_event_seconds,
             stddev_samp(inter_event_seconds) AS std_inter_event_seconds,
             min(inter_event_seconds) AS min_inter_event_seconds,
