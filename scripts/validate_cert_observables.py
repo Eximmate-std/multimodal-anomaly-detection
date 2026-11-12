@@ -140,8 +140,9 @@ def run_validation(
         con.register("observable_input", observables)
 
         parquet_glob = (events_dir / "**" / "*.parquet").as_posix()
+        escaped_glob = parquet_glob.replace("'", "''")
         con.execute(
-            """
+            f"""
             CREATE VIEW cert_events AS
             SELECT
                 lower(trim(CAST(source AS VARCHAR))) AS source,
@@ -157,12 +158,11 @@ def run_validation(
                 CAST(event_user AS VARCHAR) AS event_user,
                 CAST(pc AS VARCHAR) AS pc
             FROM read_parquet(
-                ?,
+                '{escaped_glob}',
                 union_by_name = true,
                 hive_partitioning = false
             )
-            """,
-            [parquet_glob],
+            """
         )
 
         event_count = con.execute(
