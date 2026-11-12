@@ -29,6 +29,7 @@ def test_aggregate_sql_uses_aligned_window_id_and_multimodal_features() -> None:
     assert "md5(user_id || '|' || CAST(window_start AS VARCHAR) || '|1h')" in query
     assert "device_to_file_transitions" in query
     assert "http_unique_hosts" in query
+    assert "events_per_window_hour" in query
 
 
 def test_personal_history_excludes_current_window() -> None:
