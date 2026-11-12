@@ -47,7 +47,8 @@ def _present_modalities(frame: pd.DataFrame) -> pd.DataFrame:
         raise ValueError(f"Missing modality count columns: {missing}")
     return pd.DataFrame(
         {
-            name: pd.to_numeric(frame[f"{name}_events"], errors="coerce").fillna(0)
+            name: pd.to_numeric(frame[f"{name}_events"], errors="coerce")
+            .fillna(0)
             .gt(0)
             .to_numpy()
             for name in MODALITIES
@@ -81,9 +82,7 @@ def analyze_label_composition(
         pos_absent = len(positive) - pos_present
         neg_absent = len(negative) - neg_present
         try:
-            odds_ratio = float(
-                (pos_present * neg_absent) / (pos_absent * neg_present)
-            )
+            odds_ratio = float((pos_present * neg_absent) / (pos_absent * neg_present))
         except ZeroDivisionError:
             odds_ratio = float("inf") if pos_present * neg_absent else float("nan")
         rows.append(
@@ -314,9 +313,7 @@ def analyze_univariate_signal(
             finite_train = train_values[np.isfinite(train_values)]
             if len(np.unique(finite_train)) < 2:
                 continue
-            validation_scores = _empirical_cdf_scores(
-                train_values, validation_values
-            )
+            validation_scores = _empirical_cdf_scores(train_values, validation_values)
             score_variants = validation_scores
         for direction, validation_score in score_variants.items():
             rows.append(
@@ -349,10 +346,14 @@ def _correlation_summary(
     matrix = matrix[:, valid]
     names = [name for name, keep in zip(feature_names, valid, strict=True) if keep]
     if matrix.shape[1] < 2:
-        return pd.DataFrame(), pd.DataFrame(), {
-            "effective_rank": float(matrix.shape[1]),
-            "n_nonconstant_features": int(matrix.shape[1]),
-        }
+        return (
+            pd.DataFrame(),
+            pd.DataFrame(),
+            {
+                "effective_rank": float(matrix.shape[1]),
+                "n_nonconstant_features": int(matrix.shape[1]),
+            },
+        )
     correlation = np.corrcoef(matrix, rowvar=False)
     blocks = [_feature_block(name) for name in names]
     high_pairs = []
@@ -404,9 +405,7 @@ def _correlation_summary(
         "effective_rank": effective_rank,
         "effective_rank_fraction": effective_rank / matrix.shape[1],
         "largest_eigenvalue": float(eigenvalues[-1]),
-        "smallest_positive_eigenvalue": float(
-            eigenvalues[eigenvalues > 1e-10].min()
-        )
+        "smallest_positive_eigenvalue": float(eigenvalues[eigenvalues > 1e-10].min())
         if np.any(eigenvalues > 1e-10)
         else 0.0,
     }
@@ -465,9 +464,7 @@ def analyze_early_fusion_geometry(
                     "block": block,
                     "n_features": len(indices),
                     "feature_share": len(indices) / n_features,
-                    "mean_squared_distance_contribution": float(
-                        np.mean(contribution)
-                    ),
+                    "mean_squared_distance_contribution": float(np.mean(contribution)),
                     "mean_distance_share": float(
                         np.mean(contribution / np.maximum(total_distance, 1e-12))
                     ),
@@ -538,26 +535,20 @@ def run(args: argparse.Namespace) -> Path:
         for name, table in composition.items():
             _write_csv(table, output_dir / f"{target}_{name}.csv")
         report["targets"][target] = {
-            "positive_user_days_train_validation": int(
-                diagnostic_frame[target].sum()
-            ),
+            "positive_user_days_train_validation": int(diagnostic_frame[target].sum()),
             "unlabelled_user_days_train_validation": int(
                 (1 - diagnostic_frame[target]).sum()
             ),
         }
 
-    distributions = analyze_feature_distributions(
-        diagnostic_frame, numeric_features
-    )
+    distributions = analyze_feature_distributions(diagnostic_frame, numeric_features)
     _write_csv(distributions, output_dir / "feature_distributions.csv")
 
     univariate = analyze_univariate_signal(splits, numeric_features, args.alert_rate)
     _write_csv(univariate, output_dir / "univariate_signal_screen.csv")
 
     block_distance, high_correlations, block_correlations, geometry = (
-        analyze_early_fusion_geometry(
-            model_ready_dir, args.seed, args.distance_pairs
-        )
+        analyze_early_fusion_geometry(model_ready_dir, args.seed, args.distance_pairs)
     )
     _write_csv(block_distance, output_dir / "early_fusion_distance_contributions.csv")
     _write_csv(high_correlations, output_dir / "early_fusion_high_correlations.csv")
