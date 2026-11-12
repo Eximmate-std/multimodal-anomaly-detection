@@ -49,6 +49,10 @@ ignore = []
 known-first-party = ["mad", "scripts"]
 known-third-party = ["duckdb"]
 
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["I001"]
+"tests/*.py" = ["I001"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
