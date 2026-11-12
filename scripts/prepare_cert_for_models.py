@@ -48,8 +48,7 @@ def write_json(path: Path, payload: Any) -> None:
 
 def get_columns(con: duckdb.DuckDBPyConnection, relation: str) -> list[str]:
     return [
-        row[0]
-        for row in con.execute(f"DESCRIBE SELECT * FROM {relation}").fetchall()
+        row[0] for row in con.execute(f"DESCRIBE SELECT * FROM {relation}").fetchall()
     ]
 
 
@@ -88,8 +87,7 @@ def create_user_day_features(
     missing = required - columns
     if missing:
         raise RuntimeError(
-            "Corrected event view is missing columns: "
-            f"{sorted(missing)}"
+            f"Corrected event view is missing columns: {sorted(missing)}"
         )
 
     expressions = [
@@ -227,13 +225,10 @@ def create_user_day_features(
             ]
         )
 
-    categorical_columns = [
-        name for name in LDAP_CATEGORICAL_COLUMNS if name in columns
-    ]
+    categorical_columns = [name for name in LDAP_CATEGORICAL_COLUMNS if name in columns]
     for name in categorical_columns:
         expressions.append(
-            f"arg_max({quote_identifier(name)}, timestamp) "
-            f"AS {quote_identifier(name)}"
+            f"arg_max({quote_identifier(name)}, timestamp) AS {quote_identifier(name)}"
         )
 
     if "ldap_snapshot_date" in columns:
@@ -278,7 +273,8 @@ def create_user_day_features(
     numeric_features = [
         name
         for name in user_day_columns
-        if name not in target_and_metadata and name not in categorical_columns
+        if name not in target_and_metadata
+        and name not in categorical_columns
         and name != "ldap_snapshot_date"
     ]
     feature_metadata = {
@@ -616,9 +612,7 @@ def prepare_dataset(
             raise RuntimeError(
                 f"Input Parquet is missing columns: {sorted(missing_event_columns)}"
             )
-        total_events = con.execute(
-            "SELECT COUNT(*) FROM events_raw"
-        ).fetchone()[0]
+        total_events = con.execute("SELECT COUNT(*) FROM events_raw").fetchone()[0]
         if total_events == 0:
             raise RuntimeError("The event Parquet dataset is empty.")
         log(f"Input events: {total_events:,}")
@@ -689,9 +683,7 @@ def prepare_dataset(
             """
         )
 
-        observable_count = con.execute(
-            "SELECT COUNT(*) FROM observable"
-        ).fetchone()[0]
+        observable_count = con.execute("SELECT COUNT(*) FROM observable").fetchone()[0]
         observable_key_count = con.execute(
             """
             SELECT COUNT(*) FROM (
@@ -1110,9 +1102,7 @@ def prepare_dataset(
 
     if output_dir.exists():
         if not overwrite:
-            raise FileExistsError(
-                f"Output appeared during preparation: {output_dir}"
-            )
+            raise FileExistsError(f"Output appeared during preparation: {output_dir}")
         shutil.rmtree(output_dir)
     staging_dir.rename(output_dir)
 
@@ -1148,8 +1138,7 @@ def main() -> None:
         "--export-events",
         action="store_true",
         help=(
-            "Also export all corrected events; this duplicates the large "
-            "event dataset."
+            "Also export all corrected events; this duplicates the large event dataset."
         ),
     )
     args = parser.parse_args()
