@@ -106,17 +106,15 @@ def test_prepare_cert_creates_separate_labels_and_user_day_features(
     table = pq.read_table(output_dir / "features" / "user_day.parquet")
     user_days = table.to_pylist()
 
-    alternate_day = next(
-        row for row in user_days
-        if row["user_id"] == "U2"
-    )
+    alternate_day = next(row for row in user_days if row["user_id"] == "U2")
     assert alternate_day["observable_label"] == 1
     assert alternate_day["incident_label"] == 0
     assert alternate_day["device_connect_count"] == 1
     assert alternate_day["device_disconnect_count"] == 0
 
     incident_day = next(
-        row for row in user_days
+        row
+        for row in user_days
         if row["user_id"] == "U1"
         and row["event_date"] == datetime(2010, 1, 7).date()
     )
@@ -125,9 +123,7 @@ def test_prepare_cert_creates_separate_labels_and_user_day_features(
     assert incident_day["logon_login_count"] == 2
 
     metadata = json.loads(
-        (output_dir / "features" / "feature_columns.json").read_text(
-            encoding="utf-8"
-        )
+        (output_dir / "features" / "feature_columns.json").read_text(encoding="utf-8")
     )
     assert "user_id" not in metadata["numeric_features"]
     assert "incident_label" not in metadata["numeric_features"]
