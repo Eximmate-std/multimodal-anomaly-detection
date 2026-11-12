@@ -57,9 +57,7 @@ def _median_squared_distance(
     return float(np.median(positive)) if positive.size else 1.0
 
 
-def _rbf_similarity(
-    X: np.ndarray, Y: np.ndarray, gamma: float
-) -> np.ndarray:
+def _rbf_similarity(X: np.ndarray, Y: np.ndarray, gamma: float) -> np.ndarray:
     distances = cdist(X, Y, metric="sqeuclidean")
     return np.exp(-distances / gamma).astype(np.float32, copy=False)
 
@@ -79,17 +77,21 @@ def _fuse_tnorm(relations: list[np.ndarray], t_norm: TNorm) -> np.ndarray:
 
 def _fuzzy_s_conorm(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """KFRAD fuzzy S-operator used in its lower-approximation expression."""
-    value = a + b - a * b + np.sqrt(
-        np.maximum(2.0 * a - np.square(a), 0.0)
-    ) * np.sqrt(np.maximum(2.0 * b - np.square(b), 0.0))
+    value = (
+        a
+        + b
+        - a * b
+        + np.sqrt(np.maximum(2.0 * a - np.square(a), 0.0))
+        * np.sqrt(np.maximum(2.0 * b - np.square(b), 0.0))
+    )
     return np.minimum(value, 1.0)
 
 
 def _fuzzy_t_norm(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """KFRAD fuzzy T-operator used in its upper-approximation expression."""
-    value = a * b - np.sqrt(
-        np.maximum(1.0 - np.square(a), 0.0)
-    ) * np.sqrt(np.maximum(1.0 - np.square(b), 0.0))
+    value = a * b - np.sqrt(np.maximum(1.0 - np.square(a), 0.0)) * np.sqrt(
+        np.maximum(1.0 - np.square(b), 0.0)
+    )
     return np.maximum(value, 0.0)
 
 
@@ -265,4 +267,3 @@ class MKMADInspiredDetector:
             "batch_size": self.batch_size,
             "random_state": self.random_state,
         }
-
