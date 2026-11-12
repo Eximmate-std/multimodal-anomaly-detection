@@ -155,11 +155,11 @@ def create_user_day_features(
                 r"""
                 COUNT(DISTINCT CASE
                     WHEN lower(CAST(source AS VARCHAR)) = 'http'
-                    THEN regexp_extract(
+                    THEN NULLIF(regexp_extract(
                         lower(trim(CAST(url AS VARCHAR))),
                         '^([a-z][a-z0-9+.-]*://)?([^/:?#]+)',
                         2
-                    )
+                    ), '')
                 END)::BIGINT AS http_unique_hosts
                 """,
                 """
@@ -209,11 +209,11 @@ def create_user_day_features(
                 r"""
                 COUNT(DISTINCT CASE
                     WHEN lower(CAST(source AS VARCHAR)) = 'file'
-                    THEN regexp_extract(
+                    THEN NULLIF(regexp_extract(
                         lower(trim(CAST(filename AS VARCHAR))),
-                        '[.]([^.]+)
+                        '[.]([^.]+)$',
                         1
-                    )
+                    ), '')
                 END)::BIGINT AS file_unique_extensions
                 """,
                 """
