@@ -1,9 +1,8 @@
 from pathlib import Path
 
 import duckdb
-import pandas as pd
-
 from scripts.validate_cert_observables import run_validation
+import pandas as pd
 
 
 def _write_fixture(events_dir: Path, observable_csv: Path) -> None:
