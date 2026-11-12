@@ -297,20 +297,12 @@ def analyze_univariate_signal(
     for feature in candidates:
         if feature.endswith("_present"):
             modality = feature.removesuffix("_present")
-            train_values = train[f"{modality}_events"].to_numpy(dtype=float) > 0
             validation_values = (
                 validation[f"{modality}_events"].to_numpy(dtype=float) > 0
             )
-            test_values = test[f"{modality}_events"].to_numpy(dtype=float) > 0
             score_variants = {
-                "presence": (
-                    validation_values.astype(float),
-                    test_values.astype(float),
-                ),
-                "absence": (
-                    (~validation_values).astype(float),
-                    (~test_values).astype(float),
-                ),
+                "presence": validation_values.astype(float),
+                "absence": (~validation_values).astype(float),
             }
         else:
             train_values = pd.to_numeric(train[feature], errors="coerce").to_numpy(
