@@ -70,6 +70,25 @@ y_test = matrices.y["test"]
 
 Подробные семантика разметки CERT, ограничения temporal split, правила против leakage и метрики описаны в [протоколе экспериментов](docs/EXPERIMENT_PROTOCOL.md).
 
+
+## Классические baseline-эксперименты CERT
+
+После подготовки `data/processed/cert_r4.2/model_ready` запустите первые
+unsupervised-модели:
+
+```powershell
+uv run python scripts/run_classical_baselines.py
+```
+
+Скрипт сравнивает Isolation Forest, LOF, One-Class SVM и Elliptic Envelope
+на мультимодальных и отдельных модальных признаках. Для обеих задач можно
+запустить `--targets observable_label incident_label`; несколько seed задаются
+через `--seeds 17 42 2025`. Результаты и полный манифест сохраняются в
+`results/cert_r4.2/classical_baselines/`.
+
+Подробности алгоритмов, ограничений вычислительной сложности и метрик:
+[docs/CLASSICAL_BASELINES.md](docs/CLASSICAL_BASELINES.md).
+
 ## Структура проекта
 
 ```text
