@@ -594,6 +594,7 @@ def prepare(
                     "first-seen user PC, activity, HTTP host, file extension and email recipient features",  # noqa: E501
                     "5/15/60-minute rolling event intensity",
                     "adjacent cross-modal transitions with a maximum 60-minute gap for selected paths",  # noqa: E501
+                    "logon/device action counts, HTTP URL diversity, email size/attachments and file-name diversity",  # noqa: E501
                     "past-only rolling user baselines over 30 preceding active windows",
                     "inter-event gap statistics",
                 ],
