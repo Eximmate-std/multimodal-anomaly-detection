@@ -82,6 +82,7 @@ def prepare(
     memory_limit: str = "8GB",
     threads: int = 4,
     expected_observables: int | None = 7_323,
+    expected_incidents: int | None = 70,
 ) -> dict[str, Any]:
     events_dir = events_dir.resolve()
     observable_file = observable_file.resolve()
@@ -211,6 +212,11 @@ def prepare(
         ).fetchone()[0]
         if invalid_intervals:
             raise RuntimeError(f"Found {invalid_intervals} invalid incident intervals.")
+        interval_count = con.execute("SELECT COUNT(*) FROM intervals").fetchone()[0]
+        if expected_incidents is not None and interval_count != expected_incidents:
+            raise RuntimeError(
+                f"Expected {expected_incidents} incident intervals, found {interval_count}."
+            )
 
         event_id = normalize_id_sql("e.event_id")
         con.execute(
@@ -279,9 +285,9 @@ def prepare(
             + event_id
             + """ = o.event_id_key
             WHERE (
-                lower(trim(CAST(e.event_user AS VARCHAR))) <> o.source_user
-                OR trim(CAST(e.pc AS VARCHAR)) <> o.source_pc
-                OR CAST(e.timestamp AS TIMESTAMP) <> o.source_timestamp
+                lower(trim(CAST(e.event_user AS VARCHAR))) IS DISTINCT FROM o.source_user
+                OR trim(CAST(e.pc AS VARCHAR)) IS DISTINCT FROM o.source_pc
+                OR CAST(e.timestamp AS TIMESTAMP) IS DISTINCT FROM o.source_timestamp
             )
             """
         ).fetchone()[0]
@@ -459,6 +465,7 @@ def prepare(
             "source_event_rows": total_events,
             "observable_mapping_rows": obs_count,
             "unique_observable_keys": unique_obs,
+            "incident_intervals": interval_count,
             "matched_observable_event_rows": matched,
             "unmatched_observable_keys": obs_count - matched,
             "duplicate_observable_source_keys": duplicate_source_keys,
@@ -568,6 +575,7 @@ def main() -> None:
     parser.add_argument("--memory-limit", default="8GB")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--expected-observables", type=int, default=7_323)
+    parser.add_argument("--expected-incidents", type=int, default=70)
     parser.add_argument("--skip-release-count-check", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
@@ -583,6 +591,9 @@ def main() -> None:
         threads=args.threads,
         expected_observables=(
             None if args.skip_release_count_check else args.expected_observables
+        ),
+        expected_incidents=(
+            None if args.skip_release_count_check else args.expected_incidents
         ),
     )
 
