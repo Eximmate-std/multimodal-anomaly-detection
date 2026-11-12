@@ -148,7 +148,9 @@ class MKMADInspiredDetector:
             else np.arange(n_rows)
         )
         self.modalities_ = tuple(blocks)
-        self.reference_ = {name: values[indices].copy() for name, values in blocks.items()}
+        self.reference_ = {
+            name: values[indices].copy() for name, values in blocks.items()
+        }
         self.n_reference_ = n_reference
         self.gamma_ = {
             name: _median_squared_distance(
@@ -206,7 +208,9 @@ class MKMADInspiredDetector:
             raise ValueError("Scoring modality names and order must match fit")
         n_rows = next(iter(blocks.values())).shape[0]
         scores = np.zeros(n_rows, dtype=np.float64)
-        components = {name: np.zeros(n_rows, dtype=np.float64) for name in self.modalities_}
+        components = {
+            name: np.zeros(n_rows, dtype=np.float64) for name in self.modalities_
+        }
 
         for start in range(0, n_rows, self.batch_size):
             stop = min(start + self.batch_size, n_rows)
