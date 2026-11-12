@@ -269,6 +269,27 @@ def prepare(
         if duplicate_source_keys:
             raise RuntimeError("A mapped observable key matched multiple source events.")
 
+        metadata_mismatches = con.execute(
+            """
+            SELECT COUNT(*)
+            FROM events_raw e
+            JOIN observable o
+              ON lower(trim(CAST(e.source AS VARCHAR))) = o.source_key
+             AND """
+            + event_id
+            + """ = o.event_id_key
+            WHERE (
+                lower(trim(CAST(e.event_user AS VARCHAR))) <> o.source_user
+                OR trim(CAST(e.pc AS VARCHAR)) <> o.source_pc
+                OR CAST(e.timestamp AS TIMESTAMP) <> o.source_timestamp
+            )
+            """
+        ).fetchone()[0]
+        if metadata_mismatches:
+            raise RuntimeError(
+                f"Observable mapping metadata mismatches: {metadata_mismatches}."
+            )
+
         event_map = staging / "labels" / "observable_event_map.parquet"
         con.execute(
             """
@@ -349,8 +370,32 @@ def prepare(
                 f"COPY (SELECT window_id, user_id, window_start, window_end, "
                 f"observable_label, incident_overlap, observable_event_count, "
                 f"incident_overlap_event_count, observable_scenarios, "
-                f"observable_incident_ids FROM {relation}) TO "
+                f"observable_incident_ids, "
+                f"CASE WHEN observable_label=1 THEN 'observable_positive' "
+                f"ELSE 'unlabeled' END AS label_status FROM {relation}) TO "
                 + quote(staging / "labels" / f"window_labels_{window_name}.parquet")
+                + " (FORMAT PARQUET, COMPRESSION ZSTD)"
+            )
+
+            window_event_map = staging / "labels" / (
+                f"observable_window_event_map_{window_name}.parquet"
+            )
+            con.execute(
+                f"""
+                COPY (
+                    SELECT
+                        w.window_id, w.user_id, w.window_start, w.window_end,
+                        e.event_ts, e.source, e.normalized_event_id,
+                        e.incident_user, e.incident_id, e.detail_line,
+                        e.observable_scenario
+                    FROM {relation} w
+                    JOIN labeled_events e
+                      ON e.user_id = w.user_id
+                     AND time_bucket(INTERVAL '{interval}', e.event_ts) = w.window_start
+                    WHERE e.observable_label=1
+                    ORDER BY w.window_start, w.user_id, e.event_ts
+                ) TO """
+                + quote(window_event_map)
                 + " (FORMAT PARQUET, COMPRESSION ZSTD)"
             )
 
@@ -417,6 +462,7 @@ def prepare(
             "matched_observable_event_rows": matched,
             "unmatched_observable_keys": obs_count - matched,
             "duplicate_observable_source_keys": duplicate_source_keys,
+            "observable_metadata_mismatches": metadata_mismatches,
             "event_rows_with_valid_user_and_timestamp": con.execute(
                 "SELECT COUNT(*) FROM labeled_events"
             ).fetchone()[0],
@@ -443,7 +489,7 @@ def prepare(
                 "Window boundaries are fixed and aligned; each window is assigned wholly by its start date to one chronological partition.",
                 "No random stratification, oversampling, SMOTE, or label-based resampling is performed.",
                 "Identifiers and all labels are metadata, never model features.",
-                "The source Parquet remains the event-level record; the observable event map preserves exact event-to-incident provenance.",
+                "The source Parquet remains the event-level record; event maps preserve exact event-to-window-to-incident provenance for each window width.",
             ],
             "limitations": [
                 "Unlabelled windows are positive-unlabelled observations, not confirmed normal.",
@@ -490,6 +536,7 @@ def prepare(
                     "features/user_1h.parquet", "features/user_4h.parquet",
                     "features/user_1d.parquet", "features/feature_columns.json",
                     "labels/observable_event_map.parquet",
+                    "labels/observable_window_event_map_{1h,4h,1d}.parquet",
                     "labels/window_labels_1h.parquet",
                     "labels/window_labels_4h.parquet",
                     "labels/window_labels_1d.parquet",
