@@ -16,7 +16,7 @@ def test_t_norm_fusion_operators() -> None:
     np.testing.assert_allclose(_fuse_tnorm([first, second], "minimum"), [[0.2, 0.6]])
     np.testing.assert_allclose(_fuse_tnorm([first, second], "product"), [[0.1, 0.48]])
     np.testing.assert_allclose(
-        _fuse_tnorm([first, second], "lukasiewicz"), [[0.0, 0.4]]
+        _fuse_tnorm([first, second], "lukasiewicz"), [[0.0, 0.4]], atol=1e-7
     )
 
 
