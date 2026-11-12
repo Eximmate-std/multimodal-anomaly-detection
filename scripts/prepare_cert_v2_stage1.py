@@ -553,7 +553,8 @@ def prepare(
                 ),
                 (
                     "Incident-disjoint evaluation is a separate sensitivity "
-                    "protocol and is not substituted for temporal deployment evaluation."
+                    "protocol and is not substituted for temporal "
+                    "deployment evaluation."
                 ),
                 (
                     "This stage creates count and temporal-activity foundations; "
