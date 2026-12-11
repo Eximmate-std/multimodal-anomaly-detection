@@ -1,0 +1,26 @@
+{
+  "window": "1d",
+  "protocol": "replay",
+  "detector_features": [
+    "http_events",
+    "device_events",
+    "file_events",
+    "email_events",
+    "logon_events"
+  ],
+  "alert_rate": 0.005,
+  "priority_gate_rate": 0.004,
+  "bonus": 0.3,
+  "ema_alpha": 0.25,
+  "reference_size": 64,
+  "seed": 42,
+  "last_eligible_training_close": "2010-03-02T00:00:00",
+  "reference_sha256": "5c1678aacd0a82bac3f3b62a4d1e992b62d08a7d1fab8720ce4120256c2d1561",
+  "mfiod_scales": [
+    0.1181098222732544,
+    0.12673118710517883,
+    0.1306445449590683
+  ],
+  "mkmad_sigma": 0.3,
+  "article_seconds": 14.351990600000136
+}

@@ -1,0 +1,2 @@
+model,protocol,seed,sigma,n_rows,n_positive,prevalence,average_precision,roc_auc,top_k,top_k_precision,top_k_recall,pt
+mkmad_dense,transductive_test_subset,42,0.5,1024,0,0.0,,,6,0.0,0.0,

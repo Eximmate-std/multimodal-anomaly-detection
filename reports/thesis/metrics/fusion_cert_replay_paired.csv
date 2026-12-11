@@ -1,0 +1,11 @@
+protocol,baseline,candidate,both_alerted,candidate_only,baseline_only,earlier,tied,later,median_candidate_minus_baseline_hours
+past_only_threshold,current_peak,historical_ema,41,0,19,0,8,33,24.0
+past_only_threshold,current_peak,bounded_all,60,0,0,0,60,0,0.0
+past_only_threshold,current_peak,peak_gate_history,60,0,0,0,59,1,0.0
+past_only_threshold,current_peak,peak_gate_papers,60,1,0,0,59,1,0.0
+past_only_threshold,current_peak,peak_gate_all,60,0,0,0,59,1,0.0
+exact_budget_diagnostic,current_peak,historical_ema,39,0,19,0,7,32,48.0
+exact_budget_diagnostic,current_peak,bounded_all,57,1,1,1,55,1,0.0
+exact_budget_diagnostic,current_peak,peak_gate_history,56,0,2,0,55,1,0.0
+exact_budget_diagnostic,current_peak,peak_gate_papers,56,2,2,0,55,1,0.0
+exact_budget_diagnostic,current_peak,peak_gate_all,56,1,2,0,55,1,0.0

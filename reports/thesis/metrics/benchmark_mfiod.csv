@@ -1,0 +1,4 @@
+dataset,mode,protocol,n_original,n_samples,n_features,n_nominal,n_bins_requested,n_bins_actual,lambdas_requested,lambdas_actual,normalize,device_requested,device_actual,batch_size,max_samples,seed,pt,roc_auc,ap,time_seconds
+hepatitis_2_9_variant1,paper,transductive,94,94,19,13,20,11,[0.5],[0.5],True,cpu,cpu,256,,0,1.0,1.0,1.0000000000000002,0.6658458000019891
+german_1_14_variant1,paper,transductive,714,714,20,13,20,7,[0.9],[0.9],True,cpu,cpu,256,,0,0.42857142857142855,0.9708163265306122,0.4797240713624615,8.948510700007319
+cardiotocography_2and3_33_variant1,paper,transductive,1688,1688,21,0,20,12,"[0.8, 0.25]","[0.8, 0.25]",True,cpu,cpu,256,,0,0.18181818181818182,0.8643596081662548,0.11834209904495338,176.22080739999365

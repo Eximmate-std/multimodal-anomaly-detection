@@ -1,0 +1,47 @@
+{
+  "dataset": "LANL 2015 DNS and NetFlow, includes incoming flows",
+  "unit": "one observed host-hour",
+  "train": [
+    0,
+    24
+  ],
+  "calibration": [
+    24,
+    36
+  ],
+  "prefix_test": [
+    36,
+    90
+  ],
+  "additional_test": [
+    [
+      124,
+      138
+    ],
+    [
+      294,
+      307
+    ]
+  ],
+  "reference_rows": 64,
+  "seed": 42,
+  "reference_sha256": "ea4fad2b6f3a08450c04fe894ac6c652cfe4952ec407b9cce9b6ed5c7257b535",
+  "mkmad_sigma": 0.5,
+  "mfiod_author_commit": "73902751b8e0108fd88d7e348e4f7ddd4717c994",
+  "mfiod_radii": [
+    0.13383671641349792,
+    0.2282872200012207
+  ],
+  "unique_validation_test_inputs": 9242,
+  "alert_rate": 0.005,
+  "gate_rate": 0.004,
+  "gain": 0.3,
+  "alpha": 0.25,
+  "cut": 6.3872769573321015,
+  "features": [
+    "log1p(dns_count)",
+    "log1p(flow_count)"
+  ],
+  "history": "max 30 past observed host-hours, min 5, SD floor 0.1, reset at gaps",
+  "labels": "matched source host-hour in redteam only; measured after scoring"
+}

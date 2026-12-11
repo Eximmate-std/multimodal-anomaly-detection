@@ -49,3 +49,8 @@ results/*
 # OS
 .DS_Store
 Thumbs.db
+
+# Local research downloads, caches and native builds
+/work/
+*.dll
+*.dylib

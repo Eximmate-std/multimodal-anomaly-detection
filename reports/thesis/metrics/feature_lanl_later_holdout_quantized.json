@@ -1,0 +1,81 @@
+{
+  "protocol": "later_holdout",
+  "reference_rows": 32,
+  "seed": 42,
+  "sigma": 0.5,
+  "mfiod_engine": "author",
+  "feature_rounding_step": 0.5,
+  "alert_rate": 0.005,
+  "observed_intervals": [
+    [
+      0,
+      90
+    ],
+    [
+      124,
+      138
+    ],
+    [
+      294,
+      307
+    ]
+  ],
+  "train_end": 36,
+  "calibration_end": 90,
+  "reference_sha256": "f3734898e8284d256caa3cfca450aab8d6703c18e79334458f03d18508fbed85",
+  "partitions": {
+    "train": 210427,
+    "calibration": 323421,
+    "later": 182547
+  },
+  "known_marked_validation": 6,
+  "feature_spaces": {
+    "two_counts": {
+      "features": [
+        "dns_count",
+        "flow_count"
+      ],
+      "mfiod_scales": [
+        0.060546875,
+        0.2999131977558136
+      ],
+      "unique_queries": 202,
+      "seconds": 15.2
+    },
+    "rich_volume": {
+      "features": [
+        "flow_count",
+        "flow_peers",
+        "flow_packets",
+        "flow_bytes",
+        "flow_ports",
+        "flow_incoming"
+      ],
+      "mfiod_scales": [
+        0.3060825765132904,
+        0.30937501788139343,
+        0.3164677917957306
+      ],
+      "unique_queries": 24631,
+      "seconds": 31.16
+    },
+    "personal_shape": {
+      "features": [
+        "log_flow_count",
+        "log_unique_peers",
+        "log_bytes_per_flow",
+        "prior_abs_z_log_flow_count",
+        "prior_abs_z_log_unique_peers",
+        "prior_abs_z_log_bytes_per_flow",
+        "prior_abs_z_inbound_share"
+      ],
+      "mfiod_scales": [
+        0.138671875,
+        0.16064453125,
+        0.1950538009405136
+      ],
+      "unique_queries": 40055,
+      "seconds": 44.86
+    }
+  }
+}

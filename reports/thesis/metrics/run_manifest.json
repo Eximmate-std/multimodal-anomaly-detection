@@ -1,0 +1,48 @@
+{
+  "base_git_commit": "bd615b6",
+  "mfiod_git_commit": "73902751b8e0108fd88d7e348e4f7ddd4717c994",
+  "benchmark_source_git_commit": "209fbdba90ffbd3aa9b20de6944aaa543e012a7c",
+  "cert": {
+    "release": "r4.2",
+    "representation": "model_ready_v2_stage2",
+    "window": "1d",
+    "target": "observable_label",
+    "alert_rate": 0.005
+  },
+  "temporal": {
+    "history_active_windows": 30,
+    "ema_alpha": 0.25,
+    "lagged_weight": 0.25,
+    "windows": [
+      "1d",
+      "4h"
+    ]
+  },
+  "mfiod_cert": {
+    "reference_rows": 512,
+    "seed": 42,
+    "scales": "auto",
+    "device": "cpu",
+    "pilot_reference_rows": 64
+  },
+  "mkmad": {
+    "sigma": 0.5,
+    "fusion": "minimum",
+    "chronological_reference_rows": 48,
+    "chronological_seed": 42,
+    "transductive_rows": 1024,
+    "transductive_seeds": [
+      42,
+      17
+    ]
+  },
+  "environment": {
+    "pytorch": "2.15.0+cpu",
+    "scikit_learn": "1.9.1",
+    "pyarrow": "26.0.1",
+    "scipy": "1.18.1",
+    "numpy": "2.5.4",
+    "python": "3.12.3",
+    "pandas": "3.1.1"
+  }
+}

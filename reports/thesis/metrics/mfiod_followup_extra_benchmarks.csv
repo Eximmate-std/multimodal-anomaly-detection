@@ -1,0 +1,4 @@
+dataset,mode,protocol,n_original,n_samples,n_features,n_nominal,n_bins_requested,n_bins_actual,lambdas_requested,lambdas_actual,normalize,device_requested,device_actual,batch_size,max_samples,seed,pt,roc_auc,ap,time_seconds
+diabetes_tested_positive_26_variant1,paper,transductive,526,526,8,0,20,7,[0.1],[0.1],True,cpu,cpu,256,,0,0.7692307692307693,0.9898461538461538,0.7611643946168006,18.253312000000733
+heart270_2_16_variant1,paper,transductive,166,166,13,7,20,10,"[0.2, 0.1, 0.1]","[0.2, 0.1, 0.1]",True,cpu,cpu,256,,0,0.9375,0.9954166666666666,0.9568840014152514,0.571608300000662
+lymphography,paper,transductive,148,148,18,18,20,8,[0.6],[0.6],True,cpu,cpu,256,,0,0.8333333333333334,0.988262910798122,0.8436507936507935,0.2054606000019703

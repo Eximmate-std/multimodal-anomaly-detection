@@ -1,0 +1,7 @@
+protocol,baseline,candidate,both_alerted,candidate_only,baseline_only,earlier,tied,later,median_candidate_minus_baseline_hours
+test_all,active30_abs_z,active30_ema,0,0,0,0,0,0,
+monthly_new_onset,active30_abs_z,active30_ema,4,1,5,1,3,0,0.0
+test_all,log_active30_z,log_seasonal30_z,0,1,0,0,0,0,
+monthly_new_onset,log_active30_z,log_seasonal30_z,3,11,3,2,1,0,-24.0
+test_all,log_seasonal30_z,log_seasonal30_ema,0,0,1,0,0,0,
+monthly_new_onset,log_seasonal30_z,log_seasonal30_ema,8,0,6,1,1,6,16.0
